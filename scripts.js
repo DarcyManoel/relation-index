@@ -33,21 +33,25 @@ function escapeHtml(text) {
 		.replaceAll(`"`, `&quot;`)
 }
 
-// What the new person dialog is filled from and read back into, the same shape as a person who is being added from the relations dialog, { firstName, lastName, gender, birth, death, isDeceased }, gender is the value of one of the genderOptions or null, and birth and death are { day, month, year } as typed or null when nothing was typed
+// What the new person dialog is filled from and read back into, the same shape as a person who is being added from the relations dialog, { firstName, nickname, lastName, birthName, gender, birth, death, isDeceased }, firstName is the given name and lastName is the family name, which are the keys that names have always been saved under, nickname and birthName are only there when they were typed, gender is the value of one of the genderOptions or null, and birth and death are { day, month, year } as typed or null when nothing was typed
 let newPersonDraft = {
 	firstName : null,
+	nickname : null,
 	lastName : null,
+	birthName : null,
 	gender : null,
 	birth : null,
 	death : null,
 	isDeceased : false
 }
-let personCreateNameIssue = `A person needs a first or last name.`
+let personCreateNameIssue = `A person needs a given or family name.`
 
 function getBlankPersonCreateState() {
 	return {
 		firstName : null,
+		nickname : null,
 		lastName : null,
+		birthName : null,
 		gender : null,
 		birth : null,
 		death : null,
@@ -67,9 +71,9 @@ function buildPersonCreateGenderHtml(prefix, genderValue) {
 		.join(``)
 }
 
-// The one set of boxes for making a person, a first and a last name, a gender, a birth date, a death date and the mark that the person is deceased with no date, there is no source, link or note, the new person dialog and both quick-create panels of the relations dialog are built from this, so they look and behave the same, the html is only built when a form opens, because building it again while typing would take the cursor away
+// The one set of boxes for making a person, a given name and a nickname, a family name and a birth name, a gender, a birth date, a death date and the mark that the person is deceased with no date, there is no source, link or note, the new person dialog and both quick-create panels of the relations dialog are built from this, so they look and behave the same, the html is only built when a form opens, because building it again while typing would take the cursor away
 function buildPersonCreateHtml(prefix, state) {
-	return `<div class="nameInputs"><label class="first"><span class="name">First name</span><input id="${prefix}First" type="text" autocomplete="off" value="${escapeHtml(state.firstName ?? ``)}"></label><label class="last"><span class="name">Last name</span><input id="${prefix}Last" type="text" autocomplete="off" value="${escapeHtml(state.lastName ?? ``)}"></label></div><div class="heading">Gender</div><input id="${prefix}Gender" type="hidden" value="${escapeHtml(state.gender ?? ``)}"><div class="choices" id="${prefix}GenderChoices">${buildPersonCreateGenderHtml(prefix, state.gender)}</div><div class="heading">Birth</div>${buildPersonCreateDateHtml(prefix, `Birth`, state.birth)}<div class="heading">Death</div>${buildPersonCreateDateHtml(prefix, `Death`, state.death)}<label class="checkbox"><input id="${prefix}Deceased" type="checkbox"${state.isDeceased ? ` checked` : ``}>Deceased, date unknown</label>`
+	return `<div class="heading">Personal Names</div><div class="nameInputs"><label class="first"><span class="name">Given Name</span><input id="${prefix}First" type="text" autocomplete="off" value="${escapeHtml(state.firstName ?? ``)}"></label><label class="last"><span class="name">Nickname</span><input id="${prefix}Nickname" type="text" autocomplete="off" value="${escapeHtml(state.nickname ?? ``)}"></label></div><div class="heading">Family Names</div><div class="nameInputs"><label class="first"><span class="name">Family Name</span><input id="${prefix}Last" type="text" placeholder=" " autocomplete="off" value="${escapeHtml(state.lastName ?? ``)}"></label><button type="button" class="arrow" title="Move Family Name to Birth Name (or swap)" onclick="moveFamilyNameToBirthName('${prefix}Last', '${prefix}BirthName')">\u2192</button><label class="last"><span class="name">Birth Name</span><input id="${prefix}BirthName" type="text" autocomplete="off" value="${escapeHtml(state.birthName ?? ``)}"></label></div><div class="heading">Gender</div><input id="${prefix}Gender" type="hidden" value="${escapeHtml(state.gender ?? ``)}"><div class="choices" id="${prefix}GenderChoices">${buildPersonCreateGenderHtml(prefix, state.gender)}</div><div class="heading">Birth</div>${buildPersonCreateDateHtml(prefix, `Birth`, state.birth)}<div class="heading">Death</div>${buildPersonCreateDateHtml(prefix, `Death`, state.death)}<label class="checkbox"><input id="${prefix}Deceased" type="checkbox"${state.isDeceased ? ` checked` : ``}>Deceased, date unknown</label>`
 }
 
 // Reads the boxes of one form, a date with nothing typed is no date, and a death date makes the deceased box meaningless, so it counts as not checked
@@ -88,7 +92,9 @@ function readPersonCreateState(prefix) {
 
 	return {
 		firstName : readBox(`First`) || null,
+		nickname : readBox(`Nickname`) || null,
 		lastName : readBox(`Last`) || null,
+		birthName : readBox(`BirthName`) || null,
 		gender : readBox(`Gender`) || null,
 		birth : readDate(`Birth`),
 		death : death,
@@ -197,6 +203,8 @@ function createPersonRecord(state) {
 				{
 					firstName : state.firstName || null,
 					lastName : state.lastName || null,
+					...(state.nickname ? { nickname : state.nickname } : {}),
+					...(state.birthName ? { birthName : state.birthName } : {}),
 					links : [],
 					note : null
 				}
@@ -339,7 +347,7 @@ function viewPerson(id = activeHistory.at(-1)) {
 	saveData()
 	updateRecentMenu()
 
-	document.getElementById(`name`).innerHTML = `<span class="rename" onclick="editName()">${escapeHtml(getNameLabel(person))}</span> <sup class="delete" onclick="deletePerson()">delete</sup>`
+	document.getElementById(`name`).innerHTML = `<span class="rename" onclick="editName()">${buildNameHtml(getPreferredName(person))}</span> <sup class="delete" onclick="deletePerson()">delete</sup>`
 
 	document.querySelector(`#header > .silhouette`).className = `silhouette ${getPreferredGender(person)?.value ?? `unknown`}`
 	document.getElementById(`gender`).innerHTML = buildGenderHtml(person)
@@ -393,7 +401,7 @@ function goBack() {
 	viewPerson()
 }
 
-// The search box is split into words and a person matches when every word is found in one of their entered names, upper and lower case do not matter, so "smi jo" finds "John Smith" as well as "Smith Jonas"
+// The search box is split into words and a person matches when every word is found in one of their entered names, which are searched by the given name, the nickname, the family name and the birth name, upper and lower case do not matter, so "smi jo" finds "John Smith" as well as "Smith Jonas", and a nickname or a birth name finds the person, the result shows it, with the birth name behind the name in brackets
 function splitSearchTerms(text) {
 	return text.toLowerCase().split(/\s+/).filter((term) => term != ``)
 }
@@ -403,7 +411,7 @@ function getSearchTerms() {
 }
 
 function isNameMatching(name, terms) {
-	let nameText = formatNameText(name).toLowerCase()
+	let nameText = formatNameSearchText(name).toLowerCase()
 
 	return terms.every((term) => nameText.includes(term))
 }
@@ -422,7 +430,7 @@ function findPersonMatches(terms) {
 
 		matches.push({
 			id : id,
-			text : formatNameText(matchedName),
+			text : formatNameTextWithBirth(matchedName),
 			isPreferred : matchedName === preferredName,
 			label : getNameLabel(person)
 		})
@@ -800,33 +808,49 @@ function compareDirectoryEntries(firstEntry, secondEntry) {
 	return birthDifference || getNameLabel(firstEntry.person).localeCompare(getNameLabel(secondEntry.person)) || firstEntry.personId - secondEntry.personId
 }
 
+// The people are grouped by their family name, and a person whose birth name is different from their family name is also listed under their birth name as a cross-reference, which only points to the page, so every person is still only one person, the number of people in the header counts the people and not the rows
 function getDirectoryGroups() {
 	let groups = new Map()
-
-	for(let [personId, person] of Object.entries(persons)){
-		let lastName = getPreferredName(person).lastName ?? ``
-		let groupKey = normalizeNameText(lastName)
+	let addEntry = (groupName, entry) => {
+		let groupKey = normalizeNameText(groupName)
 
 		if(!groups.has(groupKey)){
 			groups.set(groupKey, {
 				groupKey : groupKey,
-				title : `No last name`,
+				title : `No family name`,
 				entries : []
 			})
 		}
 
 		groups.get(groupKey).entries.push({
+			...entry,
+			groupName : groupName
+		})
+	}
+
+	for(let [personId, person] of Object.entries(persons)){
+		let preferredName = getPreferredName(person)
+		let entry = {
 			person : person,
 			personId : Number(personId),
 			birthParts : getDirectoryBirthParts(person)
-		})
+		}
+
+		addEntry(preferredName.lastName ?? ``, entry)
+
+		if(hasDistinctBirthName(preferredName)){
+			addEntry(preferredName.birthName, {
+				...entry,
+				isReference : true
+			})
+		}
 	}
 
 	for(let group of groups.values()){
 		group.entries.sort(compareDirectoryEntries)
 
 		if(group.groupKey != ``){
-			group.title = getPreferredName(group.entries[0].person).lastName
+			group.title = group.entries[0].groupName
 		}
 	}
 
@@ -879,7 +903,19 @@ function buildDirectoryPersonHtml(entry) {
 		.map((tagText) => `<span class="tag">${tagText}</span>`)
 		.join(``)
 
-	return `<div class="person" data-person-id="${entry.personId}" onclick="viewPerson(${entry.personId})"><span class="badge ${escapeHtml(genderValue)}"></span><span class="info"><span class="name">${escapeHtml(getNameLabel(entry.person))}</span><span class="lifespan">${escapeHtml(getDirectoryLifespanText(entry.person))}</span></span><span class="missing">${tagsHtml}</span></div>`
+	if(entry.isReference){
+		return buildDirectoryReferenceHtml(entry)
+	}
+
+	return `<div class="person" data-person-id="${entry.personId}" onclick="viewPerson(${entry.personId})"><span class="badge ${escapeHtml(genderValue)}"></span><span class="info"><span class="name">${buildNameHtml(getPreferredName(entry.person), true)}</span><span class="lifespan">${escapeHtml(getDirectoryLifespanText(entry.person))}</span></span><span class="missing">${tagsHtml}</span></div>`
+}
+
+// A cross-reference under the birth name of a person, the given name, the nickname, the birth name and where the person is listed, such as Jane (née Brown) → see Smith, it is muted, it has no badge or tags, and clicking it opens the same page
+function buildDirectoryReferenceHtml(entry) {
+	let name = getPreferredName(entry.person)
+	let givenText = [name.firstName, name.nickname ? `'${name.nickname}'` : null].filter((part) => part).join(` `)
+
+	return `<div class="person reference" data-person-id="${entry.personId}" onclick="viewPerson(${entry.personId})"><span class="info"><span class="name">${escapeHtml(`${givenText ? `${givenText} ` : ``}(n\u00e9e ${name.birthName}) \u2192 see ${name.lastName || `No family name`}`)}</span></span></div>`
 }
 
 function buildDirectoryGroupHtml(group) {
@@ -1162,7 +1198,7 @@ function getAuditDateAnomalyItems() {
 	return items
 }
 
-// People are the same when the names they are shown with are the same without case, accents and extra spaces, a person with no name at all is never a duplicate
+// People are the same when their given and family names are the same without case, accents and extra spaces, a nickname or a birth name is not looked at, a person with no name at all is never a duplicate
 function getAuditDuplicateItems() {
 	let groups = new Map()
 	let items = []
@@ -1174,7 +1210,7 @@ function getAuditDuplicateItems() {
 			continue
 		}
 
-		let groupKey = normalizeNameText(getNameLabel(person))
+		let groupKey = normalizeNameText(formatNameKeyText(preferredName))
 
 		if(!groups.has(groupKey)){
 			groups.set(groupKey, [])
@@ -2158,7 +2194,7 @@ function saveDate(event) {
 	viewPerson()
 }
 
-// A name is a list of entered names because sources disagree, each entry is { firstName, lastName, links, note } with null for every part that is not entered and links being a list of web addresses, preferredVariantIndex is the starred entry that is used everywhere the person is named, and every person has at least one entry
+// A name is a list of entered names because sources disagree, each entry is { firstName, lastName, nickname, birthName, links, note } with null for the first name, the last name and the note when they are not entered, nickname and birthName are only there when they were entered, and links being a list of web addresses, firstName is shown as the given name and lastName as the family name, the keys are the ones that names were always saved under, so files saved before nicknames and birth names still load as they are, preferredVariantIndex is the starred entry that is used everywhere the person is named, and every person has at least one entry
 let nameDraft = {
 	variants : [],
 	preferredVariantIndex : 0,
@@ -2174,12 +2210,64 @@ function getBlankName() {
 	}
 }
 
-function isNameEmpty(name) {
-	return name.firstName == null && name.lastName == null
+// The arrow between the family name and the birth name, for a name that changed at a marriage, the family name goes to the birth name and the family name box is emptied and gets the focus, so the new surname can be typed at once, and when the birth name already has something in it the two are swapped, which also undoes a click that was not meant, nothing happens when the family name is empty, so an existing birth name is never lost, an input event is sent so the form that the boxes are in notices the change
+function moveFamilyNameToBirthName(familyBoxId, birthBoxId) {
+	let familyBox = document.getElementById(familyBoxId)
+	let birthBox = document.getElementById(birthBoxId)
+	let familyText = familyBox.value.trim()
+	let birthText = birthBox.value.trim()
+
+	if(familyText == ``){
+		return
+	}
+
+	birthBox.value = familyText
+	familyBox.value = birthText
+
+	familyBox.focus()
+	familyBox.dispatchEvent(new Event(`input`, { bubbles : true }))
 }
 
+// An entry is empty when nothing was typed in any of its four boxes
+function isNameEmpty(name) {
+	return !name.firstName && !name.lastName && !name.nickname && !name.birthName
+}
+
+// The name as one text, the given name, the nickname in single quotes and the family name, in that order, so John 'Chappie' Smith, a part that is not entered is left out, and this is the text that every list of names in the page is made from
 function formatNameText(name) {
-	return [name.firstName, name.lastName].filter((part) => part != null).join(` `)
+	return [name.firstName, name.nickname ? `'${name.nickname}'` : null, name.lastName].filter((part) => part).join(` `)
+}
+
+// A birth name only counts as one when it is different from the family name, without case, accents and extra spaces, so a woman who kept her name has none to show
+function hasDistinctBirthName(name) {
+	return Boolean(name.birthName) && normalizeNameText(name.birthName) != normalizeNameText(name.lastName ?? ``)
+}
+
+// The name with the birth name behind it when there is one to show, such as Jane 'Sunny' Smith (née Brown)
+function formatNameTextWithBirth(name) {
+	return `${formatNameText(name)}${hasDistinctBirthName(name) ? ` (n\u00e9e ${name.birthName})` : ``}`
+}
+
+// The name as html for the places that can show more than text, the nickname is a span, the family name is italic, and the birth name is a muted cue behind it when it is different from the family name, in brackets when asked to, a name that is empty is called Unnamed
+function buildNameHtml(name, shouldBracketBirthName = false) {
+	let nameHtml = [
+		name.firstName ? escapeHtml(name.firstName) : ``,
+		name.nickname ? `<span class="nickname">'${escapeHtml(name.nickname)}'</span>` : ``,
+		name.lastName ? `<span class="familyName">${escapeHtml(name.lastName)}</span>` : ``
+	].filter((part) => part != ``).join(` `)
+	let birthNameText = `n\u00e9e ${escapeHtml(name.birthName ?? ``)}`
+
+	return `${nameHtml || `Unnamed`}${hasDistinctBirthName(name) ? ` <span class="birthName">${shouldBracketBirthName ? `(${birthNameText})` : birthNameText}</span>` : ``}`
+}
+
+// Every part of a name that a search can find, the given name, the nickname, the family name and the birth name
+function formatNameSearchText(name) {
+	return [name.firstName, name.nickname, name.lastName, name.birthName].filter((part) => part).join(` `)
+}
+
+// The given name and the family name only, which is what tells one person from another when two pages are checked for being the same person, a nickname or a birth name does not make a different person
+function formatNameKeyText(name) {
+	return [name.firstName, name.lastName].filter((part) => part).join(` `)
 }
 
 // The entry that the person is named by, which is the starred one
@@ -2200,6 +2288,14 @@ function migrateNames(person) {
 		for(let variant of Array.isArray(person.names.variants) ? person.names.variants : []){
 			if(isPlainObject(variant)){
 				migrateVariantLinks(variant)
+
+				for(let key of [`nickname`, `birthName`]){
+					if(typeof variant[key] == `string` && variant[key].trim() != ``){
+						variant[key] = variant[key].trim()
+					} else {
+						delete variant[key]
+					}
+				}
 			}
 		}
 
@@ -2241,7 +2337,9 @@ function getNameDraft(field) {
 function readNameForm() {
 	return {
 		firstName : document.getElementById(`nameFirst`).value.trim(),
+		nickname : document.getElementById(`nameNickname`).value.trim(),
 		lastName : document.getElementById(`nameLast`).value.trim(),
+		birthName : document.getElementById(`nameBirthName`).value.trim(),
 		note : document.getElementById(`nameNote`).value.trim(),
 		links : readDynamicLinks(`nameLinks`)
 	}
@@ -2258,7 +2356,9 @@ function showNameIssue(issue) {
 // The boxes always show the selected entry, an empty entry is allowed while editing and is dropped when the dialog is saved
 function fillNameForm(name) {
 	document.getElementById(`nameFirst`).value = name?.firstName ?? ``
+	document.getElementById(`nameNickname`).value = name?.nickname ?? ``
 	document.getElementById(`nameLast`).value = name?.lastName ?? ``
+	document.getElementById(`nameBirthName`).value = name?.birthName ?? ``
 	document.getElementById(`nameNote`).value = name?.note ?? ``
 
 	renderDynamicLinks(`nameLinks`, name?.links ?? [], () => updateNameDialog())
@@ -2272,6 +2372,8 @@ function syncNameDraftFromForm() {
 	nameDraft.variants[nameDraft.selectedIndex] = {
 		firstName : form.firstName == `` ? null : form.firstName,
 		lastName : form.lastName == `` ? null : form.lastName,
+		...(form.nickname == `` ? {} : { nickname : form.nickname }),
+		...(form.birthName == `` ? {} : { birthName : form.birthName }),
 		links : form.links,
 		note : form.note == `` ? null : form.note
 	}
@@ -2393,6 +2495,18 @@ function saveName(event) {
 
 	if(keptIndexes.length == 0){
 		showNameIssue(`A person needs a name`)
+
+		return
+	}
+
+	let nameWithoutMainPart = keptIndexes.find((index) => !nameDraft.variants[index].firstName && !nameDraft.variants[index].lastName)
+
+	if(nameWithoutMainPart !== undefined){
+		nameDraft.selectedIndex = nameWithoutMainPart
+
+		fillNameForm(nameDraft.variants[nameWithoutMainPart])
+		renderNameList()
+		showNameIssue(`A name needs a given or family name`)
 
 		return
 	}

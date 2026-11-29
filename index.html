@@ -54,9 +54,20 @@
 		<dialog id="nameDialog">
 			<form onsubmit="saveName(event)" oninput="updateNameDialog()" novalidate>
 				<div class="title" id="nameTitle"></div>
-				<div class="nameInputs">
-					<label class="first"><span class="name">First name</span><input id="nameFirst" type="text" autocomplete="off"></label>
-					<label class="last"><span class="name">Last name</span><input id="nameLast" type="text" autocomplete="off"></label>
+				<div class="nameGroup">
+					<div class="heading">Personal Names</div>
+					<div class="nameInputs">
+						<label class="first"><span class="name">Given Name</span><input id="nameFirst" type="text" autocomplete="off"></label>
+						<label class="last"><span class="name">Nickname</span><input id="nameNickname" type="text" autocomplete="off"></label>
+					</div>
+				</div>
+				<div class="nameGroup">
+					<div class="heading">Family Names</div>
+					<div class="nameInputs">
+						<label class="first"><span class="name">Family Name</span><input id="nameLast" type="text" placeholder=" " autocomplete="off"></label>
+						<button type="button" class="arrow" title="Move Family Name to Birth Name (or swap)" onclick="moveFamilyNameToBirthName('nameLast', 'nameBirthName')">&rarr;</button>
+						<label class="last"><span class="name">Birth Name</span><input id="nameBirthName" type="text" autocomplete="off"></label>
+					</div>
 				</div>
 				<input id="nameNote" type="text" placeholder="Note (optional)" autocomplete="off">
 				<div class="linkInputs" id="nameLinks"></div>

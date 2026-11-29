@@ -2125,7 +2125,7 @@ function setAddRelationTargetPerson(personId) {
 	renderAddRelationDialog()
 }
 
-// A person who does not exist yet is only an object in the draft, { isNew, firstName, lastName, gender, birth, death, isDeceased }, nothing is added to the people until the relations dialog is saved, so cancelling either dialog leaves nothing behind, gender is the value of one of the options or null, and birth and death are { day, month, year } as typed or null when nothing was typed
+// A person who does not exist yet is only an object in the draft, { isNew, firstName, nickname, lastName, birthName, gender, birth, death, isDeceased }, nothing is added to the people until the relations dialog is saved, so cancelling either dialog leaves nothing behind, gender is the value of one of the options or null, and birth and death are { day, month, year } as typed or null when nothing was typed
 function getNewPersonFromText(text) {
 	let trimmedText = text.trim()
 	let spaceIndex = trimmedText.lastIndexOf(` `)
@@ -2133,7 +2133,9 @@ function getNewPersonFromText(text) {
 	return {
 		isNew : true,
 		firstName : spaceIndex == -1 ? trimmedText : trimmedText.slice(0, spaceIndex).trim(),
+		nickname : null,
 		lastName : spaceIndex == -1 ? null : trimmedText.slice(spaceIndex + 1).trim() || null,
+		birthName : null,
 		gender : null,
 		birth : null,
 		death : null,
@@ -2142,7 +2144,7 @@ function getNewPersonFromText(text) {
 }
 
 function getPendingPersonName(pendingPerson) {
-	return [pendingPerson.firstName, pendingPerson.lastName].filter((part) => part).join(` `)
+	return formatNameText(pendingPerson)
 }
 
 // The quick-create panel of the person being added, which is either the person being linked or their other parent, each has its own boxes, named with a prefix
@@ -2914,7 +2916,7 @@ function createPersonFromPending(pendingPerson) {
 	return createPersonRecord(pendingPerson)
 }
 
-// Until the relations dialog is saved a person who does not exist yet is only { isNew, firstName, lastName, gender, birth, death, isDeceased } on an entry or on its other parent, so nothing is left behind when a dialog is cancelled, saving makes a page for each of them and puts { personId } in their place, the same name written twice in one save is one new person, made from the first one that was found, and the ids of the new people are answered so they take part in the inference
+// Until the relations dialog is saved a person who does not exist yet is only { isNew, firstName, nickname, lastName, birthName, gender, birth, death, isDeceased } on an entry or on its other parent, so nothing is left behind when a dialog is cancelled, saving makes a page for each of them and puts { personId } in their place, the same name written twice in one save is one new person, made from the first one that was found, and the ids of the new people are answered so they take part in the inference
 function materializePendingPeople() {
 	let createdIds = new Map()
 	let getCreatedId = (pendingPerson) => {
@@ -2932,7 +2934,7 @@ function materializePendingPeople() {
 			if(entry.isNew){
 				entry.personId = getCreatedId(entry)
 
-				for(let key of [`isNew`, `firstName`, `lastName`, `gender`, `birth`, `death`, `isDeceased`]){
+				for(let key of [`isNew`, `firstName`, `nickname`, `lastName`, `birthName`, `gender`, `birth`, `death`, `isDeceased`]){
 					delete entry[key]
 				}
 			}

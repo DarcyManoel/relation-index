@@ -595,6 +595,14 @@ body{
 				&:hover{
 					background: rgba(200, 200, 200, .3);
 				}
+				>.familyName{
+					font-style: italic;
+				}
+				>.birthName{
+					color: grey;
+					font-size: .6em;
+					font-style: italic;
+				}
 			}
 			>.delete{
 				color: grey;
@@ -1464,12 +1472,26 @@ body{
 								position: absolute;
 							}
 						}
+						&.reference{
+							color: grey;
+							font-size: .9em;
+							>.info>.name{
+								font-style: italic;
+							}
+						}
 						>.info{
 							display: flex;
 							flex-direction: column;
 							min-width: 0;
 							>.name{
 								overflow-wrap: anywhere;
+								>.familyName{
+									font-style: italic;
+								}
+								>.birthName{
+									color: grey;
+									font-style: italic;
+								}
 							}
 							>.lifespan{
 								color: grey;
@@ -1962,6 +1984,7 @@ body{
 				}
 			}
 			>.lifeEventDates,
+			>.nameGroup,
 			>.partnerDates{
 				display: flex;
 				flex-direction: column;
@@ -2083,11 +2106,39 @@ body{
 			.newPersonFields>.dateInputs,
 			.newPersonFields>.nameInputs,
 			.lifeEventDates>.dateInputs,
+			.nameGroup>.nameInputs,
 			.partnerDates>.dateInputs{
 				display: flex;
 				gap: .5em;
 				&[hidden]{
 					display: none;
+				}
+				&:has(>label.first>input:placeholder-shown)>.arrow{
+					cursor: default;
+					opacity: .35;
+					&:hover{
+						background: rgba(200, 200, 200, .3);
+						border-radius: .75em;
+						color: grey;
+					}
+				}
+				>.arrow{
+					align-self: flex-end;
+					background: rgba(200, 200, 200, .3);
+					border: none;
+					border-radius: .75em;
+					color: grey;
+					cursor: pointer;
+					flex: none;
+					font: inherit;
+					height: 2.4em;
+					padding: 0;
+					width: 2em;
+					&:hover{
+						background: rgba(200, 200, 200, .5);
+						border-radius: 1em;
+						color: black;
+					}
 				}
 				>label{
 					display: flex;
