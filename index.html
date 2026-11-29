@@ -5,6 +5,8 @@
 		<title>Relation Index</title>
 
 		<link rel="stylesheet"type="text/css"href="styles.css">
+		<!-- tags.css is read after styles.css because it changes the height of the header island and sits on top of the search results and the directory -->
+		<link rel="stylesheet"type="text/css"href="tags.css">
 	</head>
 	<body>
 		<div id="toolbar">
@@ -38,6 +40,7 @@
 					<div id="gender" onclick="editGender()"></div>
 					<div id="lifespan"></div>
 				</div>
+				<div id="headerAbout"></div>
 			</div>
 			<div id="profileBody">
 				<div id="dataColumn">
@@ -88,6 +91,26 @@
 					<button type="submit">Create</button>
 				</div>
 				<div class="issue" id="newPersonIssue"></div>
+			</form>
+		</dialog>
+		<dialog id="personDetailsDialog">
+			<form onsubmit="savePersonDetails(event)" novalidate>
+				<div class="title" id="personDetailsTitle"></div>
+				<div class="heading">Tags</div>
+				<div class="tagEditor">
+					<div class="tagPills" id="personTagPills"></div>
+					<input id="personTagInput" type="text" placeholder="Add a tag, press Enter or comma" autocomplete="off" autocapitalize="off" spellcheck="false" onfocus="showPersonTagSuggestions()" onblur="hidePersonTagSuggestions()" oninput="handlePersonTagInput()" onkeydown="handlePersonTagKey(event)">
+					<div class="tagSuggestions" id="personTagSuggestions" onmousedown="event.preventDefault()"></div>
+				</div>
+				<div class="noteEditor">
+					<textarea id="personNote" placeholder="Note (optional), type @ to mention a person" rows="4" autocomplete="off" oninput="handlePersonNoteInput()" onkeydown="handlePersonNoteKey(event)" onkeyup="handlePersonNoteKeyUp(event)" onclick="updatePersonMentionSuggestions()" onblur="hidePersonMentionSuggestions()"></textarea>
+					<div class="mentionSuggestions" id="personMentionSuggestions" onmousedown="event.preventDefault()" hidden></div>
+				</div>
+				<div class="linkInputs" id="personLinks"></div>
+				<div class="buttons">
+					<button type="button" onclick="closePersonDetails()">Cancel</button>
+					<button type="submit">Save</button>
+				</div>
 			</form>
 		</dialog>
 		<dialog id="genderDialog">
@@ -312,5 +335,7 @@
 	<script type="text/javascript"src="scripts.js"></script>
 	<!-- timeline.js is read before relations.js because relations.js starts the app when it is read, and the first drawing of the remembered person already needs the timeline -->
 	<script type="text/javascript"src="timeline.js"></script>
+	<!-- tags.js is read before relations.js for the same reason, it wraps startApp, viewPerson, the search and the directory of scripts.js, so it has to be read after scripts.js -->
+	<script type="text/javascript"src="tags.js"></script>
 	<script type="text/javascript"src="relations.js"></script>
 </html>
