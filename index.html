@@ -7,6 +7,8 @@
 		<link rel="stylesheet"type="text/css"href="styles.css">
 		<!-- tags.css is read after styles.css because it changes the height of the header island and sits on top of the search results and the directory -->
 		<link rel="stylesheet"type="text/css"href="tags.css">
+		<!-- print.css holds the print button, its dialog and the whole paper layout, which only shows when printing -->
+		<link rel="stylesheet"type="text/css"href="print.css">
 	</head>
 	<body>
 		<div id="toolbar">
@@ -26,6 +28,7 @@
 			</div>
 			<!-- right align -->
 			<div>
+				<div id="printButton" onclick="openPrintDialog()" title="Print Dossier (Ctrl+P)"><div class="pill"><span class="label">Print Dossier (Ctrl+P)</span><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9V3.5h10V9"/><path d="M7 17H4.5a1.5 1.5 0 0 1-1.5-1.5v-5A1.5 1.5 0 0 1 4.5 9h15a1.5 1.5 0 0 1 1.5 1.5v5a1.5 1.5 0 0 1-1.5 1.5H17"/><rect x="7" y="14" width="10" height="6.5" rx="1"/></svg></span></div></div>
 				<div id="import" onclick="openImportDialog()"><div class="pill"><span class="label">Import</span><span class="icon"></span></div></div>
 				<div id="export" onclick="exportData()"><div class="pill"><span class="label">Export</span><span class="icon"></span></div></div>
 				<div id="exportNote"></div>
@@ -54,6 +57,32 @@
 			</div>
 		</div>
 		<div id="directory" hidden></div>
+		<div id="printDossier"></div>
+		<dialog id="printDialog">
+			<form onsubmit="printDossier(event)" oninput="updatePrintDialog()" novalidate>
+				<div class="title" id="printTitle"></div>
+				<div class="printOptions">
+					<label class="checkbox"><input id="printBiography" type="checkbox">Include Biography / General Note</label>
+					<label class="checkbox"><input id="printTags" type="checkbox">Include Tags</label>
+					<label class="checkbox"><input id="printRelations" type="checkbox">Include Relations</label>
+					<label class="checkbox"><input id="printFamilyTimeline" type="checkbox">Include Family Timeline Visualisation</label>
+					<label class="checkbox"><input id="printPlaces" type="checkbox">Include Places</label>
+					<label class="checkbox"><input id="printLifeEvents" type="checkbox">Include Life Events</label>
+					<div class="printSubOption">
+						<select id="printLifeEventsFilter">
+							<option value="significant">Significant events only</option>
+							<option value="all">All events</option>
+						</select>
+					</div>
+					<label class="checkbox printSubOption"><input id="printLifeEventsScrubber" type="checkbox">Include Life Events Scrubber Visualisation</label>
+					<label class="checkbox"><input id="printAppendix" type="checkbox">Include Item Notes &amp; Numbered Source Links Appendix</label>
+				</div>
+				<div class="buttons">
+					<button type="button" onclick="closePrintDialog()">Cancel</button>
+					<button type="submit">Print / Save PDF</button>
+				</div>
+			</form>
+		</dialog>
 		<dialog id="nameDialog">
 			<form onsubmit="saveName(event)" oninput="updateNameDialog()" novalidate>
 				<div class="title" id="nameTitle"></div>
@@ -337,5 +366,7 @@
 	<script type="text/javascript"src="timeline.js"></script>
 	<!-- tags.js is read before relations.js for the same reason, it wraps startApp, viewPerson, the search and the directory of scripts.js, so it has to be read after scripts.js -->
 	<script type="text/javascript"src="tags.js"></script>
+	<!-- print.js is read after tags.js because the dossier uses its tag pills and note helpers, nothing in it runs until a key or a button asks for it -->
+	<script type="text/javascript"src="print.js"></script>
 	<script type="text/javascript"src="relations.js"></script>
 </html>
