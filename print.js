@@ -14,15 +14,6 @@ function registerPrintSource(link) {
 	return printSourceNumbers.get(link)
 }
 
-// The small numbers after an item that has links, nothing when the appendix is left out, because a number that points nowhere is no use on paper
-function buildPrintReferencesHtml(links, options) {
-	if(!options.includeAppendix || !links || links.length == 0){
-		return ``
-	}
-
-	return `<sup class="reference">${links.map((link) => `[${registerPrintSource(link)}]`).join(` `)}</sup>`
-}
-
 // A note for paper, a mention is the name of the person as it is now, or the last known name when the person was deleted, a web address is the host name with its number when the appendix is on, and the whole address when it is off, everything else is escaped text with its line breaks kept by the stylesheet
 function buildPrintNoteHtml(noteText, options) {
 	let html = ``
@@ -122,7 +113,7 @@ function buildPrintRelationItemHtml(item, role, options) {
 	let detailText = getPrintRelationDetailText(role, item.variant)
 	let noteHtml = options.includeAppendix && item.variant.note ? `<div class="itemNote">${buildPrintNoteHtml(item.variant.note, options)}</div>` : ``
 
-	return `<div class="item"><div class="line"><span class="label">${escapeHtml(getRelationEntryLabel(item.entry))}</span>${lifespanText == `` ? `` : `<span class="years">${escapeHtml(lifespanText)}</span>`}${detailText == `` ? `` : `<span class="detail">${escapeHtml(detailText)}</span>`}${buildPrintReferencesHtml(item.variant.links, options)}</div>${noteHtml}</div>`
+	return `<div class="item"><div class="line"><span class="label">${escapeHtml(getRelationEntryLabel(item.entry))}</span>${lifespanText == `` ? `` : `<span class="years">${escapeHtml(lifespanText)}</span>`}${detailText == `` ? `` : `<span class="detail">${escapeHtml(detailText)}</span>`}</div>${noteHtml}</div>`
 }
 
 // Parents, siblings, partners and children, each list from the oldest to the youngest by birth year, partners by the year of the union first, a relative with no year goes last, and a list with nobody in it is left out
@@ -169,7 +160,7 @@ function buildPrintPlacesHtml(person, options) {
 			let yearsText = getPlaceYearsText(entry.place, ` \u2013 `)
 			let noteHtml = options.includeAppendix && entry.place.note ? `<div class="itemNote">${buildPrintNoteHtml(entry.place.note, options)}</div>` : ``
 
-			return `<div class="item"><div class="line"><span class="kind">${escapeHtml(placeKindLabels[entry.place.kind] ?? placeKindLabels.other)}</span><span class="label">${escapeHtml(entry.place.name)}</span>${yearsText == `` ? `` : `<span class="years">${escapeHtml(yearsText)}</span>`}${buildPrintReferencesHtml(entry.place.links, options)}</div>${noteHtml}</div>`
+			return `<div class="item"><div class="line"><span class="kind">${escapeHtml(placeKindLabels[entry.place.kind] ?? placeKindLabels.other)}</span><span class="label">${escapeHtml(entry.place.name)}</span>${yearsText == `` ? `` : `<span class="years">${escapeHtml(yearsText)}</span>`}</div>${noteHtml}</div>`
 		})
 		.join(``)
 
@@ -194,7 +185,7 @@ function buildPrintLifeEventsHtml(person, personId, options) {
 			let customEvent = event.customEventId && event.key.endsWith(`:start`) ? (person.customEvents ?? []).find((candidateEvent) => candidateEvent.id == event.customEventId) : null
 			let noteHtml = options.includeAppendix && customEvent?.note ? `<div class="itemNote">${buildPrintNoteHtml(customEvent.note, options)}</div>` : ``
 
-			return `<div class="item event${event.isSignificant ? ` significant` : ``}"><span class="marker">${event.isSignificant ? `\u2605` : `\u2022`}</span><span class="when">${escapeHtml(event.whenText)}</span><div class="description">${escapeHtml(event.description)}${buildPrintReferencesHtml(customEvent?.links, options)}${noteHtml}</div></div>`
+			return `<div class="item event${event.isSignificant ? ` significant` : ``}"><span class="marker">${event.isSignificant ? `\u2605` : `\u2022`}</span><span class="when">${escapeHtml(event.whenText)}</span><div class="description">${escapeHtml(event.description)}${noteHtml}</div></div>`
 		})
 		.join(``)
 
@@ -285,21 +276,20 @@ function buildPrintAppendixHtml(options) {
 	return `<section class="sources"><h2>Sources &amp; links</h2>${[...printSourceNumbers.entries()].map(([link, number]) => `<div class="source"><span class="number">[${number}]</span><span class="address">${escapeHtml(link)}</span></div>`).join(``)}</section>`
 }
 
-// The whole dossier, the general links of the person are numbered first, so they are always the first numbers, then the sections in the order of the page
+// The whole dossier, the sections in the order of the page, the addresses are numbered in the order in which the notes and sources that hold them are built, and the appendix is built last
 function buildPrintDossierHtml(personId, options) {
 	let person = persons[personId]
 
 	printSourceNumbers = new Map()
 
 	let headerHtml = buildPrintHeaderHtml(person, options)
-	let generalReferencesHtml = buildPrintReferencesHtml(person.links, options)
 	let biographyHtml = buildPrintBiographyHtml(person, options)
 	let relationsHtml = `${buildPrintRelationsHtml(person, options)}${buildPrintFamilyTimelineHtml(personId, options)}`
 	let placesHtml = buildPrintPlacesHtml(person, options)
 	let lifeEventsHtml = buildPrintLifeEventsHtml(person, personId, options)
 	let appendixHtml = buildPrintAppendixHtml(options)
 
-	return `${headerHtml}${generalReferencesHtml == `` ? `` : `<div class="generalLinks">Links ${generalReferencesHtml}</div>`}${biographyHtml}${relationsHtml}${placesHtml}${lifeEventsHtml}${appendixHtml}<footer class="stamp">Relation Index \u00b7 Printed ${escapeHtml(formatDateText(getToday()))}</footer>`
+	return `${headerHtml}${biographyHtml}${relationsHtml}${placesHtml}${lifeEventsHtml}${appendixHtml}<footer class="stamp">Relation Index \u00b7 Printed ${escapeHtml(formatDateText(getToday()))}</footer>`
 }
 
 // What the dialog starts with follows the screen, a section that the person has nothing for starts off, the life events filter is the one of the island, and the dialog is only for a person who is on screen

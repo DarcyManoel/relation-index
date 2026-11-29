@@ -135,22 +135,6 @@ body #profile #header{
 				color: black;
 			}
 		}
-		>.links{
-			display: flex;
-			flex-wrap: wrap;
-			font-size: .9em;
-			gap: .25em 1em;
-			>a{
-				color: #4a76a8;
-				text-decoration: none;
-				&:hover{
-					text-decoration: underline;
-				}
-			}
-			>span{
-				color: grey;
-			}
-		}
 	}
 	&:hover>#headerAbout>.top>.aboutEdit,
 	>#headerAbout>.top>.aboutEdit:focus-visible{
@@ -201,6 +185,85 @@ body #directory>.tagBar{
 			background: rgba(200, 200, 200, .5);
 			color: black;
 		}
+	}
+}
+body dialog form>#nameLinks,
+body dialog form>#dateLinks,
+body dialog form>#genderLinks,
+body dialog form>#relationsLinks,
+body dialog form>#placeLinks,
+body dialog form>#lifeEventLinks{
+	display: none !important;
+}
+body dialog form>.mentionSuggestions.inline{
+	backdrop-filter: blur(14px);
+	background: rgba(255, 255, 255, .85);
+	border-radius: .75em;
+	box-shadow: 0 .25em .8em rgba(0, 0, 0, .12);
+	display: flex;
+	flex-direction: column;
+	max-height: 14em;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	padding: .25em;
+	&[hidden]{
+		display: none;
+	}
+	>.mentionRow{
+		align-items: baseline;
+		border-radius: .5em;
+		cursor: pointer;
+		display: flex;
+		gap: .5em;
+		justify-content: space-between;
+		padding: .3em .5em;
+		&:hover,
+		&.selected{
+			background: rgba(200, 200, 200, .35);
+		}
+		&.create{
+			color: grey;
+		}
+		>.mentionName{
+			overflow-wrap: anywhere;
+		}
+		>.cue{
+			color: grey;
+			flex: none;
+			font-size: .8em;
+		}
+	}
+}
+body dialog form>textarea{
+	resize: none;
+}
+.extra,
+#places .entry>.source{
+	>a{
+		color: #4a76a8;
+		text-decoration: none;
+		&:hover{
+			text-decoration: underline;
+		}
+	}
+	>.mention{
+		background: rgba(200, 200, 200, .3);
+		border-radius: .35em;
+		cursor: pointer;
+		padding: 0 .25em;
+		&:hover{
+			background: rgba(200, 200, 200, .55);
+		}
+	}
+}
+#places .entry:has(>.source){
+	flex-wrap: wrap;
+	>.source{
+		color: grey;
+		flex-basis: 100%;
+		font-size: .85em;
+		overflow-wrap: anywhere;
+		white-space: pre-wrap;
 	}
 }
 body dialog#personDetailsDialog{

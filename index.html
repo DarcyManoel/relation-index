@@ -75,7 +75,7 @@
 						</select>
 					</div>
 					<label class="checkbox printSubOption"><input id="printLifeEventsScrubber" type="checkbox">Include Life Events Scrubber Visualisation</label>
-					<label class="checkbox"><input id="printAppendix" type="checkbox">Include Item Notes &amp; Numbered Source Links Appendix</label>
+					<label class="checkbox"><input id="printAppendix" type="checkbox">Include Item Sources &amp; Numbered Source Links Appendix</label>
 				</div>
 				<div class="buttons">
 					<button type="button" onclick="closePrintDialog()">Cancel</button>
@@ -101,7 +101,7 @@
 						<label class="last"><span class="name">Birth Name</span><input id="nameBirthName" type="text" autocomplete="off"></label>
 					</div>
 				</div>
-				<input id="nameNote" type="text" placeholder="Note (optional)" autocomplete="off">
+				<textarea id="nameNote" placeholder="Source (optional), type @ to mention a person or paste a link" rows="3" autocomplete="off"></textarea>
 				<div class="linkInputs" id="nameLinks"></div>
 				<div class="issue" id="nameIssue"></div>
 				<div class="list" id="nameList"></div>
@@ -132,10 +132,9 @@
 					<div class="tagSuggestions" id="personTagSuggestions" onmousedown="event.preventDefault()"></div>
 				</div>
 				<div class="noteEditor">
-					<textarea id="personNote" placeholder="Note (optional), type @ to mention a person" rows="4" autocomplete="off" oninput="handlePersonNoteInput()" onkeydown="handlePersonNoteKey(event)" onkeyup="handlePersonNoteKeyUp(event)" onclick="updatePersonMentionSuggestions()" onblur="hidePersonMentionSuggestions()"></textarea>
-					<div class="mentionSuggestions" id="personMentionSuggestions" onmousedown="event.preventDefault()" hidden></div>
+					<textarea id="personNote" placeholder="Note (optional), type @ to mention a person or paste a link" rows="4" autocomplete="off"></textarea>
+					<div class="mentionSuggestions" id="personMentionSuggestions" hidden></div>
 				</div>
-				<div class="linkInputs" id="personLinks"></div>
 				<div class="buttons">
 					<button type="button" onclick="closePersonDetails()">Cancel</button>
 					<button type="submit">Save</button>
@@ -147,7 +146,7 @@
 				<div class="title">Gender</div>
 				<input id="genderValue" type="hidden">
 				<div class="choices" id="genderValueChoices"></div>
-				<input id="genderNote" type="text" placeholder="Note (optional)" autocomplete="off">
+				<textarea id="genderNote" placeholder="Source (optional), type @ to mention a person or paste a link" rows="3" autocomplete="off"></textarea>
 				<div class="linkInputs" id="genderLinks"></div>
 				<div class="list" id="genderList"></div>
 				<div class="buttons">
@@ -167,7 +166,7 @@
 					<label class="month"><span class="name">Month</span><input id="dateMonth" type="text" inputmode="numeric" maxlength="2" autocomplete="off"></label>
 					<label class="year"><span class="name">Year</span><input id="dateYear" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></label>
 				</div>
-				<input id="dateNote" type="text" placeholder="Note (optional)" autocomplete="off">
+				<textarea id="dateNote" placeholder="Source (optional), type @ to mention a person or paste a link" rows="3" autocomplete="off"></textarea>
 				<div class="linkInputs" id="dateLinks"></div>
 				<label class="checkbox" id="deceasedLabel"><input id="dateDeceased" type="checkbox">Deceased, date unknown</label>
 				<div class="issue" id="dateIssue"></div>
@@ -206,7 +205,8 @@
 						<label class="year"><span class="name">Year</span><input id="relationsEndDateYear" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></label>
 					</div>
 				</div>
-				<input id="relationsNote" type="text" placeholder="Note (optional)" autocomplete="off">
+				<textarea id="relationsNote" placeholder="Source (optional), type @ to mention a person or paste a link" rows="3" autocomplete="off"></textarea>
+				<!-- the code of this dialog still sets properties of this element, so it has to exist, it is never shown and is always empty, see tags.css -->
 				<div class="linkInputs" id="relationsLinks"></div>
 				<div class="coParentEditor" id="relationsCoParentEditor" hidden>
 					<div class="heading">Other parent (optional)</div>
@@ -306,7 +306,7 @@
 					</div>
 				</div>
 				<input id="lifeEventEndTitle" type="text" placeholder="End event title (required)" autocomplete="off" hidden>
-				<textarea id="lifeEventNote" placeholder="Note (optional)" rows="3" autocomplete="off"></textarea>
+				<textarea id="lifeEventNote" placeholder="Source (optional), type @ to mention a person or paste a link" rows="3" autocomplete="off"></textarea>
 				<div class="linkInputs" id="lifeEventLinks"></div>
 				<div class="issue" id="lifeEventIssue"></div>
 				<div class="buttons">
@@ -331,7 +331,7 @@
 					<label class="first"><span class="name">From year</span><input id="placeFromYear" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></label>
 					<label class="last"><span class="name">To year</span><input id="placeToYear" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></label>
 				</div>
-				<input id="placeNote" type="text" placeholder="Note (optional)" autocomplete="off">
+				<textarea id="placeNote" placeholder="Source (optional), type @ to mention a person or paste a link" rows="3" autocomplete="off"></textarea>
 				<div class="linkInputs" id="placeLinks"></div>
 				<div class="issue" id="placesIssue"></div>
 				<div class="buttons">
@@ -366,6 +366,8 @@
 	<script type="text/javascript"src="timeline.js"></script>
 	<!-- tags.js is read before relations.js for the same reason, it wraps startApp, viewPerson, the search and the directory of scripts.js, so it has to be read after scripts.js -->
 	<script type="text/javascript"src="tags.js"></script>
+	<!-- sources.js is read after tags.js, it makes the note of a person and the source of a relation, a place and a life event take @mentions, and it draws the source of every entry -->
+	<script type="text/javascript"src="sources.js"></script>
 	<!-- print.js is read after tags.js because the dossier uses its tag pills and note helpers, nothing in it runs until a key or a button asks for it -->
 	<script type="text/javascript"src="print.js"></script>
 	<script type="text/javascript"src="relations.js"></script>

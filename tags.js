@@ -210,6 +210,8 @@ function sanitizeTags(person) {
 		delete person.tags
 	}
 
+	migrateLegacyLinksToSources(person)
+
 	let noteText = typeof person.note == `string` ? person.note.replace(/\r\n/g, `\n`).trim() : ``
 
 	if(noteText != ``){
@@ -217,16 +219,65 @@ function sanitizeTags(person) {
 	} else {
 		delete person.note
 	}
+}
 
-	let cleanedLinks = sanitizeLinks({
-		links : person.links
-	})
+// A note or a source is one text now, the separate links of an older version are put at the end of that text on their own lines, an address that is already in the text is not added twice, the links list of the person is removed, and the links of the relations, places and events become an empty list again because other code of the page expects the list to be there, this is done on every load and import so nothing that was saved is ever lost
+function appendLegacyLinks(noteText, links) {
+	let existingText = typeof noteText == `string` ? noteText : ``
+	let missingLinks = sanitizeLinks({
+		links : links
+	}).filter((link) => !existingText.includes(link))
 
-	if(cleanedLinks.length > 0){
-		person.links = cleanedLinks
-	} else {
-		delete person.links
+	return [existingText.trim(), ...missingLinks].filter((textPart) => textPart != ``).join(`\n`)
+}
+
+// True from the moment any record had links that were moved, so the start and the import know that the migrated data has to be saved
+let didMigrateLegacyLinks = false
+
+function migrateLegacyLinksToSources(person) {
+	if(Object.hasOwn(person, `links`) || Object.hasOwn(person, `link`)){
+		person.note = appendLegacyLinks(person.note, Array.isArray(person.links) ? person.links : [person.link])
+		didMigrateLegacyLinks = true
 	}
+
+	delete person.links
+	delete person.link
+
+	moveLegacyLinksInNode(person)
+
+	delete person.links
+}
+
+// Everything that a person holds is walked, the names, the births, the deaths, the gender, the relations, the places and the life events, whatever list or object they are kept in, every record with links gets them at the end of its note, and its links list is an empty list again, because the code of the page expects the list to be there
+function moveLegacyLinksInNode(node) {
+	if(Array.isArray(node)){
+		node.forEach(moveLegacyLinksInNode)
+
+		return
+	}
+
+	if(!isPlainObject(node)){
+		return
+	}
+
+	if(Array.isArray(node.links) || typeof node.link == `string`){
+		let legacyLinks = Array.isArray(node.links) && node.links.length > 0 ? node.links : typeof node.link == `string` ? [node.link] : []
+		let mergedNote = appendLegacyLinks(node.note, legacyLinks)
+
+		if(legacyLinks.length > 0){
+			didMigrateLegacyLinks = true
+		}
+
+		if(mergedNote != ``){
+			node.note = mergedNote
+		}
+
+		node.links = []
+
+		delete node.link
+	}
+
+	Object.values(node).forEach(moveLegacyLinksInNode)
 }
 
 // The tints of a file are taken over before its people are cleaned, so a tag that the file has a tint for keeps it, and a tag that it has none for gets a random one when the people are cleaned
@@ -255,15 +306,37 @@ applyImport = (data) => {
 	Object.values(data.persons).forEach(sanitizeTags)
 
 	originalApplyImport(data)
+
+	moveLegacyLinksAfterLoad()
 }
 
 // The people of the browser are cleaned before the first drawing, before the saved copy is remembered, so cleaning never counts as a change
 let originalStartApp = startApp
 
 startApp = () => {
+	didMigrateLegacyLinks = false
+
 	Object.values(persons).forEach(sanitizeTags)
 
+	if(didMigrateLegacyLinks){
+		saveData()
+	}
+
 	originalStartApp()
+
+	moveLegacyLinksAfterLoad()
+}
+
+// The cleaning of the page can rebuild a relation, a place or an event, so the links are moved a second time when the page is ready, and when that finds any, the result is saved and the person on screen is drawn again
+function moveLegacyLinksAfterLoad() {
+	didMigrateLegacyLinks = false
+
+	Object.values(persons).forEach(sanitizeTags)
+
+	if(didMigrateLegacyLinks){
+		saveData()
+		viewPerson()
+	}
 }
 
 // The header island gets the tags, the note and the links to the right of the name, the tags are pills with no hashtag and clicking one opens the directory filtered on it, a note that is longer than four lines is cut with a Show more, the edit action is the way into the edit dialog
@@ -277,7 +350,7 @@ viewPerson = (...viewArguments) => {
 
 function buildPersonAboutLinkHtml(link) {
 	return isWebAddress(link)
-		? `<a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">${escapeHtml(getLinkLabel(link))}</a>`
+		? `<a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${escapeHtml(getLinkLabel(link))}</a>`
 		: `<span>${escapeHtml(link)}</span>`
 }
 
@@ -296,13 +369,12 @@ function renderPersonAbout() {
 			clickHandler : `openDirectoryForTag(this.dataset.tagKey)`
 		}))
 		.join(``)
-	let hasContent = tagsHtml != `` || Boolean(person.note) || (person.links ?? []).length > 0
+	let hasContent = tagsHtml != `` || Boolean(person.note)
 	let noteHtml = person.note ? `<div class="note collapsed">${buildNoteHtml(person.note)}</div><span class="noteToggle" onclick="togglePersonNote(this)" hidden>Show more</span>` : ``
-	let linksHtml = (person.links ?? []).length > 0 ? `<div class="links">${person.links.map(buildPersonAboutLinkHtml).join(``)}</div>` : ``
 
 	aboutElement.classList.toggle(`blank`, !hasContent)
 
-	aboutElement.innerHTML = `<div class="top"><div class="tags">${tagsHtml}</div><span class="aboutEdit" onclick="openPersonDetails()">${hasContent ? `edit` : `+ Tags, note &amp; links`}</span></div>${noteHtml}${linksHtml}`
+	aboutElement.innerHTML = `<div class="top"><div class="tags">${tagsHtml}</div><span class="aboutEdit" onclick="openPersonDetails()">${hasContent ? `edit` : `+ Tags &amp; note`}</span></div>${noteHtml}`
 
 	let noteElement = aboutElement.querySelector(`.note`)
 	let toggleElement = aboutElement.querySelector(`.noteToggle`)
@@ -477,14 +549,9 @@ function openPersonDetails() {
 	personDetailsSuggestionIndex = -1
 
 	document.getElementById(`personDetailsTitle`).textContent = `Edit ${getNameLabel(person)}`
-	hidePersonMentionSuggestions()
-
-	personMentionDismissedStart = null
-
-	document.getElementById(`personNote`).value = convertNoteToDraft(person.note ?? ``)
+	document.getElementById(`personNote`).value = person.note ?? ``
 	document.getElementById(`personTagInput`).value = ``
 
-	renderDynamicLinks(`personLinks`, person.links ?? [], () => {})
 	renderPersonTagPills()
 
 	document.getElementById(`personTagSuggestions`).innerHTML = ``
@@ -645,8 +712,7 @@ function savePersonDetails(event) {
 	addPersonDraftTag(document.getElementById(`personTagInput`).value)
 
 	person.tags = [...personDetailsDraftTags]
-	person.note = convertDraftToNote(document.getElementById(`personNote`).value)
-	person.links = readDynamicLinks(`personLinks`)
+	person.note = document.getElementById(`personNote`).value
 
 	sanitizeTags(person)
 	saveData()
@@ -654,14 +720,7 @@ function savePersonDetails(event) {
 	viewPerson(personDetailsPersonId)
 }
 
-// A person who is mentioned in a note is saved as the token @[id|name], the id is what the link follows, so a rename never breaks it, and the name in the token is only the last known one, it is shown as plain text when the person has been deleted, while the note is edited every token is shown as @Name instead, personNoteMentions is the list of { personId, text } of the mentions that are in the box, and it is what turns the names back into tokens when the dialog is saved
-let personNoteMentions = []
-let personMentionMatches = []
-let personMentionIndex = 0
-let personMentionRange = null
-let personMentionCreateRange = null
-let personMentionDismissedStart = null
-let isPersonMentionCreating = false
+// A person who is mentioned in a note or a source is saved as the token @[id|name], the id is what the link follows, so a rename never breaks it, and the name in the token is only the last known one, it is shown as plain text when the person has been deleted, the boxes in which a mention can be typed are made by sources.js, this part holds the helpers that only read text
 
 // The name as it is written in a note, the given name, the nickname in single quotes and the family name, the characters that the token uses are left out
 function formatMentionName(person) {
@@ -675,49 +734,6 @@ function formatMentionName(person) {
 
 function escapeRegularExpression(text) {
 	return text.replace(/[.*+?^${}()|[\]\\]/g, `\\$&`)
-}
-
-// Remembers a mention of the box and answers the text that stands for it, when another person already has the same text a number is added so every text stands for one person only
-function registerPersonMention(personId) {
-	let numericId = Number(personId)
-	let label = formatMentionName(persons[numericId])
-	let text = `@${label}`
-
-	if(personNoteMentions.some((mention) => mention.text == text && mention.personId != numericId)){
-		text = `@${label} (#${numericId})`
-	}
-
-	if(!personNoteMentions.some((mention) => mention.text == text)){
-		personNoteMentions.push({
-			personId : numericId,
-			text : text
-		})
-	}
-
-	return text
-}
-
-function convertNoteToDraft(noteText) {
-	personNoteMentions = []
-
-	return noteText.replace(/@\[(\d+)(?:\|([^\]]*))?\]/g, (token, personId, cachedLabel) => persons[Number(personId)] ? registerPersonMention(personId) : `@${cachedLabel || `Unknown person`}`)
-}
-
-// The longest text goes first so a short name never takes a piece of a longer one, and a name only counts when no letter or digit follows it
-function convertDraftToNote(draftText) {
-	let noteText = draftText.replace(/\r\n/g, `\n`)
-
-	for(let mention of [...personNoteMentions].sort((firstMention, secondMention) => secondMention.text.length - firstMention.text.length)){
-		let person = persons[mention.personId]
-
-		if(!person){
-			continue
-		}
-
-		noteText = noteText.replace(new RegExp(`${escapeRegularExpression(mention.text)}(?![\\p{L}\\p{N}])`, `gu`), () => `@[${mention.personId}|${formatMentionName(person)}]`)
-	}
-
-	return noteText
 }
 
 // The note as readable text, which is what the search looks through
@@ -759,7 +775,7 @@ function buildNoteHtml(noteText) {
 		if(match[1] !== undefined){
 			let person = persons[Number(match[1])]
 
-			html += person ? `<span class="mention" data-person-id="${Number(match[1])}" onclick="viewPerson(this.dataset.personId)">${escapeHtml(formatMentionName(person))}</span>` : escapeHtml(`@${match[2] || `Unknown person`}`)
+			html += person ? `<span class="mention" data-person-id="${Number(match[1])}" onclick="event.stopPropagation(); viewPerson(this.dataset.personId)">${escapeHtml(formatMentionName(person))}</span>` : escapeHtml(`@${match[2] || `Unknown person`}`)
 		} else {
 			let url = trimNoteUrl(match[0])
 
@@ -769,28 +785,6 @@ function buildNoteHtml(noteText) {
 	}
 
 	return `${html}${escapeHtml(noteText.slice(position))}`
-}
-
-// An @ that starts the note or follows a space or punctuation, with the text up to the cursor after it, opens the list, an @ that is part of a mention that is already in the box does not
-function findMentionTrigger(noteElement) {
-	let caretIndex = noteElement.selectionStart
-	let match = /(^|[\s(\[{"'.,;:!?\-])@([^\n@\[\]]{0,40})$/.exec(noteElement.value.slice(0, caretIndex))
-
-	if(!match){
-		return null
-	}
-
-	let startIndex = match.index + match[1].length
-
-	if(personNoteMentions.some((mention) => noteElement.value.startsWith(mention.text, startIndex) && caretIndex >= startIndex + mention.text.length)){
-		return null
-	}
-
-	return {
-		startIndex : startIndex,
-		endIndex : caretIndex,
-		queryText : match[2]
-	}
 }
 
 // The people whose given name, nickname, family name or birth name hold every word typed, a year of birth and of death tells people with the same name apart
@@ -812,166 +806,3 @@ function findMentionMatches(queryText) {
 		.slice(0, 6)
 }
 
-function hidePersonMentionSuggestions() {
-	let suggestionsElement = document.getElementById(`personMentionSuggestions`)
-
-	suggestionsElement.innerHTML = ``
-	suggestionsElement.hidden = true
-	personMentionRange = null
-}
-
-// Draws the list again from the text before the cursor, the last row creates a new person from what was typed, and the list closes when there is no @ to follow or it was dismissed with Escape
-function updatePersonMentionSuggestions() {
-	let range = findMentionTrigger(document.getElementById(`personNote`))
-
-	if(!range || range.startIndex === personMentionDismissedStart){
-		if(!range){
-			personMentionDismissedStart = null
-		}
-
-		hidePersonMentionSuggestions()
-
-		return
-	}
-
-	personMentionRange = range
-	personMentionMatches = findMentionMatches(range.queryText)
-	personMentionIndex = Math.min(personMentionIndex, personMentionMatches.length)
-
-	let suggestionsElement = document.getElementById(`personMentionSuggestions`)
-	let rowsHtml = personMentionMatches
-		.map((match, index) => `<div class="mentionRow${index == personMentionIndex ? ` selected` : ``}" onclick="choosePersonMention(${index})"><span class="mentionName">${escapeHtml(match.label)}</span><span class="cue">${escapeHtml(match.cueText)}</span></div>`)
-		.join(``)
-	let typedText = range.queryText.trim()
-
-	suggestionsElement.innerHTML = `${rowsHtml}<div class="mentionRow create${personMentionIndex == personMentionMatches.length ? ` selected` : ``}" onclick="choosePersonMention(${personMentionMatches.length})"><span class="mentionName">+ Create new person${typedText == `` ? `` : ` \u201c${escapeHtml(typedText)}\u201d`}\u2026</span></div>`
-	suggestionsElement.hidden = false
-}
-
-function handlePersonNoteInput() {
-	personMentionIndex = 0
-
-	updatePersonMentionSuggestions()
-}
-
-// While the list is open the arrows move through it, Enter and Tab choose the row, and Escape closes the list only, not the dialog
-function handlePersonNoteKey(event) {
-	if(personMentionRange === null){
-		return
-	}
-
-	if(event.key == `ArrowDown` || event.key == `ArrowUp`){
-		event.preventDefault()
-
-		personMentionIndex = (personMentionIndex + (event.key == `ArrowDown` ? 1 : -1) + personMentionMatches.length + 1) % (personMentionMatches.length + 1)
-
-		updatePersonMentionSuggestions()
-	} else if(event.key == `Enter` || event.key == `Tab`){
-		event.preventDefault()
-
-		choosePersonMention(personMentionIndex)
-	} else if(event.key == `Escape`){
-		event.preventDefault()
-		event.stopPropagation()
-
-		personMentionDismissedStart = personMentionRange.startIndex
-
-		hidePersonMentionSuggestions()
-	}
-}
-
-// Moving the cursor with the keys that the list does not use opens or closes the list for the place it lands on
-function handlePersonNoteKeyUp(event) {
-	if([`ArrowLeft`, `ArrowRight`, `Home`, `End`].includes(event.key)){
-		personMentionIndex = 0
-
-		updatePersonMentionSuggestions()
-	}
-}
-
-function choosePersonMention(index) {
-	if(index >= personMentionMatches.length){
-		startPersonMentionCreate()
-
-		return
-	}
-
-	insertPersonMention(personMentionMatches[index].personId, personMentionRange)
-}
-
-// Puts @Name in the place of the typed @text and a space after it, with the cursor behind it
-function insertPersonMention(personId, range) {
-	let noteElement = document.getElementById(`personNote`)
-	let insertedText = `${registerPersonMention(personId)} `
-	let textBefore = noteElement.value.slice(0, range.startIndex)
-	let caretIndex = textBefore.length + insertedText.length
-
-	noteElement.value = `${textBefore}${insertedText}${noteElement.value.slice(range.endIndex)}`
-
-	hidePersonMentionSuggestions()
-
-	noteElement.focus()
-	noteElement.setSelectionRange(caretIndex, caretIndex)
-}
-
-// The new person dialog opens on top of the edit dialog with what was typed after the @ split on the last space into a given and a family name, the edit dialog keeps everything that was typed in it
-function startPersonMentionCreate() {
-	let typedText = personMentionRange.queryText.trim()
-	let lastSpaceIndex = typedText.lastIndexOf(` `)
-
-	personMentionCreateRange = {
-		...personMentionRange
-	}
-	isPersonMentionCreating = true
-
-	hidePersonMentionSuggestions()
-	addPerson()
-
-	if(typedText != ``){
-		document.getElementById(`newPersonFirst`).value = lastSpaceIndex == -1 ? typedText : typedText.slice(0, lastSpaceIndex)
-		document.getElementById(`newPersonLast`).value = lastSpaceIndex == -1 ? `` : typedText.slice(lastSpaceIndex + 1)
-
-		updatePersonCreateForm(`newPerson`)
-	}
-}
-
-// Saving a person that was started from a note makes the person like the normal dialog does, but stays on the edit dialog and puts the mention in the note instead of opening the new person
-let originalSaveNewPerson = saveNewPerson
-
-saveNewPerson = (event) => {
-	if(!isPersonMentionCreating){
-		originalSaveNewPerson(event)
-
-		return
-	}
-
-	event.preventDefault()
-
-	newPersonDraft = readPersonCreateState(`newPerson`)
-
-	let issue = getPersonCreateIssue(newPersonDraft)
-
-	if(issue != ``){
-		showPersonCreateIssue(`newPerson`, issue)
-
-		return
-	}
-
-	let newId = createPersonRecord(newPersonDraft)
-
-	saveData()
-
-	isPersonMentionCreating = false
-
-	closeNewPerson()
-	insertPersonMention(newId, personMentionCreateRange)
-}
-
-// Cancelling or closing the new person dialog gives the cursor back to the note
-document.getElementById(`newPersonDialog`).addEventListener(`close`, () => {
-	if(isPersonMentionCreating){
-		isPersonMentionCreating = false
-
-		document.getElementById(`personNote`).focus()
-	}
-})

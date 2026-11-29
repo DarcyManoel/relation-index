@@ -210,10 +210,6 @@ body dialog#printDialog{
 				}
 			}
 		}
-		>.generalLinks{
-			color: #444444;
-			margin-top: 3mm;
-		}
 		>section{
 			margin-top: 6mm;
 			>h2{
