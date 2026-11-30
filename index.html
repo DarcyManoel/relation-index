@@ -7,6 +7,8 @@
 		<link rel="stylesheet"type="text/css"href="styles.css">
 		<!-- tags.css is read after styles.css because it changes the height of the header island and sits on top of the search results and the directory -->
 		<link rel="stylesheet"type="text/css"href="tags.css">
+		<!-- contacts.css is read after tags.css because it widens the edit dialog of tags.css and sits on top of the header island and the search results -->
+		<link rel="stylesheet"type="text/css"href="contacts.css">
 		<!-- print.css holds the print button, its dialog and the whole paper layout, which only shows when printing -->
 		<link rel="stylesheet"type="text/css"href="print.css">
 	</head>
@@ -65,6 +67,7 @@
 				<div class="printOptions">
 					<label class="checkbox"><input id="printBiography" type="checkbox">Include Biography / General Note</label>
 					<label class="checkbox"><input id="printTags" type="checkbox">Include Tags</label>
+					<label class="checkbox"><input id="printContacts" type="checkbox">Include Contact Information</label>
 					<label class="checkbox"><input id="printRelations" type="checkbox">Include Relations</label>
 					<label class="checkbox"><input id="printFamilyTimeline" type="checkbox">Include Family Timeline Visualisation</label>
 					<label class="checkbox"><input id="printPlaces" type="checkbox">Include Places</label>
@@ -136,6 +139,8 @@
 					<textarea id="personNote" placeholder="Note (optional), type @ to mention a person or paste a link" rows="4" autocomplete="off"></textarea>
 					<div class="mentionSuggestions" id="personMentionSuggestions" hidden></div>
 				</div>
+				<div class="heading">Contact Information</div>
+				<div class="contactEditor" id="personContactRows"></div>
 				<div class="buttons">
 					<button type="button" onclick="closePersonDetails()">Cancel</button>
 					<button type="submit">Save</button>
@@ -371,6 +376,8 @@
 	<script type="text/javascript"src="sources.js"></script>
 	<!-- print.js is read after tags.js because the dossier uses its tag pills and note helpers, nothing in it runs until a key or a button asks for it -->
 	<script type="text/javascript"src="print.js"></script>
+	<!-- contacts.js is read after tags.js and print.js and before relations.js, it wraps the header, the edit dialog and the search of tags.js, and startApp and applyImport of scripts.js, so it has to be read before relations.js starts the app -->
+	<script type="text/javascript"src="contacts.js"></script>
 	<script type="text/javascript"src="relations.js"></script>
 	<!-- names.js is read after relations.js because it wraps functions of that file, it puts the birth name cue behind the names of the lists, the pickers, the mentions and the dialogs, and it draws the person on screen again because relations.js already started the app -->
 	<script type="text/javascript"src="names.js"></script>

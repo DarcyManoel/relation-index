@@ -215,6 +215,32 @@ body dialog#printDialog{
 					flex-wrap: wrap;
 					gap: 1.5mm;
 				}
+				>.contacts{
+					display: grid;
+					gap: .6mm 4mm;
+					grid-template-columns: max-content minmax(0, 1fr);
+					margin-top: 1mm;
+					>.contactHeading{
+						border-bottom: .2mm solid #cccccc;
+						color: #777777;
+						font-size: 8pt;
+						grid-column: 1 / -1;
+						letter-spacing: .12em;
+						margin-bottom: .6mm;
+						padding-bottom: .6mm;
+						text-transform: uppercase;
+					}
+					>.contactLabel{
+						color: #777777;
+						font-size: 9pt;
+					}
+					>.contactValue{
+						overflow-wrap: anywhere;
+					}
+					>.past{
+						color: #888888;
+					}
+				}
 			}
 		}
 		>section{

@@ -77,10 +77,33 @@ function buildPrintLifespanHtml(person) {
 	return parts.join(``)
 }
 
+// The contact information under the tags of the header, only when it was chosen in the dialog, which starts with it off because it holds private numbers and addresses, the entries in use come first and the past ones after them, marked as past, each as a line with the type and the label on the left and the value on the right, as plain text, a web address is not numbered because it is not a source
+function buildPrintContactsHtml(person, options) {
+	if(!options.includeContacts){
+		return ``
+	}
+
+	let contacts = [...getContactEntries(person, false), ...getContactEntries(person, true)]
+
+	if(contacts.length == 0){
+		return ``
+	}
+
+	let rowsHtml = contacts
+		.map((contact) => {
+			let labelText = [contactTypeLabels[contact.type], contact.label ?? ``, contact.isPast ? `past` : ``].filter((textPart) => textPart != ``).join(` \u00b7 `)
+
+			return `<span class="contactLabel${contact.isPast ? ` past` : ``}">${escapeHtml(labelText)}</span><span class="contactValue${contact.isPast ? ` past` : ``}">${escapeHtml(contact.value)}</span>`
+		})
+		.join(``)
+
+	return `<div class="contacts"><div class="contactHeading">Contact information</div>${rowsHtml}</div>`
+}
+
 function buildPrintHeaderHtml(person, options) {
 	let tagsHtml = options.includeTags ? (person.tags ?? []).map((tagText) => buildTagPillHtml(tagText)).join(``) : ``
 
-	return `<header class="dossierHeader"><div class="silhouette ${escapeHtml(getPreferredGender(person)?.value ?? `unknown`)}"></div><div class="identity"><div class="name">${buildNameHtml(getPreferredName(person))}</div><div class="dates">${buildPrintLifespanHtml(person)}</div>${tagsHtml == `` ? `` : `<div class="tags">${tagsHtml}</div>`}</div></header>`
+	return `<header class="dossierHeader"><div class="silhouette ${escapeHtml(getPreferredGender(person)?.value ?? `unknown`)}"></div><div class="identity"><div class="name">${buildNameHtml(getPreferredName(person))}</div><div class="dates">${buildPrintLifespanHtml(person)}</div>${tagsHtml == `` ? `` : `<div class="tags">${tagsHtml}</div>`}${buildPrintContactsHtml(person, options)}</div></header>`
 }
 
 function buildPrintBiographyHtml(person, options) {
@@ -311,6 +334,7 @@ function getDefaultPrintOptions(person) {
 	return {
 		includeBiography : Boolean(person.note),
 		includeTags : (person.tags ?? []).length > 0,
+		includeContacts : false,
 		includeRelations : true,
 		includeFamilyTimeline : true,
 		includePlaces : true,
@@ -325,6 +349,7 @@ function readPrintOptions() {
 	return {
 		includeBiography : document.getElementById(`printBiography`).checked,
 		includeTags : document.getElementById(`printTags`).checked,
+		includeContacts : document.getElementById(`printContacts`).checked,
 		includeRelations : document.getElementById(`printRelations`).checked,
 		includeFamilyTimeline : document.getElementById(`printFamilyTimeline`).checked,
 		includePlaces : document.getElementById(`printPlaces`).checked,
@@ -362,6 +387,7 @@ function openPrintDialog() {
 	for(let [elementId, isChecked, isAvailable] of [
 		[`printBiography`, defaultOptions.includeBiography, Boolean(person.note)],
 		[`printTags`, defaultOptions.includeTags, (person.tags ?? []).length > 0],
+		[`printContacts`, defaultOptions.includeContacts, getContactEntries(person, false).length + getContactEntries(person, true).length > 0],
 		[`printRelations`, true, true],
 		[`printFamilyTimeline`, true, getTimelineFamilyEntries(activeHistory.at(-1)).length > 0],
 		[`printPlaces`, true, true],
