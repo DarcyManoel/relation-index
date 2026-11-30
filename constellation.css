@@ -1,0 +1,70 @@
+body #directory>.constellation{
+	display: flex;
+	flex-direction: column;
+	gap: .5em;
+	margin-bottom: 1em;
+	>.scroller{
+		background: rgba(200, 200, 200, .12);
+		border-radius: .75em;
+		overflow-x: auto;
+		overscroll-behavior-x: contain;
+		>canvas{
+			display: block;
+		}
+	}
+	>.status{
+		align-items: center;
+		color: grey;
+		display: flex;
+		flex-wrap: wrap;
+		font-size: .8em;
+		gap: .5em;
+		>.filter{
+			color: black;
+			font-weight: bold;
+		}
+		>.clearTree{
+			background: rgba(200, 200, 200, .3);
+			border-radius: 1em;
+			color: grey;
+			cursor: pointer;
+			line-height: 1.5;
+			padding: 0 .7em;
+			user-select: none;
+			white-space: nowrap;
+			&:hover{
+				background: rgba(200, 200, 200, .5);
+				color: black;
+			}
+		}
+	}
+}
+body #directory>.groups>.noMatch{
+	color: grey;
+	padding: .5em 0;
+}
+body:has(#directory:not([hidden])){
+	height: 100dvh;
+	overflow: hidden;
+}
+body #directory:not([hidden]){
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	min-height: 0;
+	>.header,
+	>.tagBar,
+	>.constellation,
+	>.empty{
+		flex: none;
+	}
+	>.groups{
+		flex: 1 1 0;
+		min-height: 0;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		>.group>.people>.person{
+			scroll-margin-top: .5em;
+		}
+	}
+}

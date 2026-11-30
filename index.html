@@ -9,6 +9,8 @@
 		<link rel="stylesheet"type="text/css"href="tags.css">
 		<!-- contacts.css is read after tags.css because it widens the edit dialog of tags.css and sits on top of the header island and the search results -->
 		<link rel="stylesheet"type="text/css"href="contacts.css">
+		<!-- constellation.css styles the family constellation at the top of the directory -->
+		<link rel="stylesheet"type="text/css"href="constellation.css">
 		<!-- print.css holds the print button, its dialog and the whole paper layout, which only shows when printing -->
 		<link rel="stylesheet"type="text/css"href="print.css">
 	</head>
@@ -378,6 +380,8 @@
 	<script type="text/javascript"src="print.js"></script>
 	<!-- contacts.js is read after tags.js and print.js and before relations.js, it wraps the header, the edit dialog and the search of tags.js, and startApp and applyImport of scripts.js, so it has to be read before relations.js starts the app -->
 	<script type="text/javascript"src="contacts.js"></script>
+	<!-- constellation.js is read after contacts.js and before relations.js, it wraps renderDirectory, openDirectory, setDirectoryVisible and getDirectoryGroups, which tags.js already wrapped, so it filters on top of the tag filter -->
+	<script type="text/javascript"src="constellation.js"></script>
 	<script type="text/javascript"src="relations.js"></script>
 	<!-- names.js is read after relations.js because it wraps functions of that file, it puts the birth name cue behind the names of the lists, the pickers, the mentions and the dialogs, and it draws the person on screen again because relations.js already started the app -->
 	<script type="text/javascript"src="names.js"></script>
