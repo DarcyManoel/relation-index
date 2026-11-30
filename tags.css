@@ -1,3 +1,64 @@
+body #profile #sourcesIsland{
+	backdrop-filter: blur(12px);
+	background: rgba(255, 255, 255, .78);
+	border-radius: 1em;
+	box-shadow: 0 .1em .4em rgba(0, 0, 0, .06);
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	gap: .6em;
+	margin-top: 1em;
+	padding: 1.25em;
+	&:empty{
+		display: none;
+	}
+	>.heading{
+		color: grey;
+		display: flex;
+		font-size: .8em;
+		gap: .5em;
+		letter-spacing: .1em;
+		text-transform: uppercase;
+		>.count{
+			opacity: .65;
+		}
+	}
+	>.sourceRow{
+		>.sourceText{
+			overflow-wrap: anywhere;
+			white-space: pre-wrap;
+		}
+		>.sourceUsed{
+			color: grey;
+			font-size: .8em;
+		}
+	}
+}
+body dialog form>textarea.repeat{
+	box-shadow: 0 0 0 .12em rgba(190, 80, 80, .7);
+}
+a.sourceLink{
+	color: #4a76a8;
+	text-decoration: none;
+	&:hover{
+		text-decoration: underline;
+	}
+}
+.mention{
+	background: rgba(200, 200, 200, .3);
+	border-radius: .35em;
+	cursor: pointer;
+	padding: 0 .25em;
+	&:hover{
+		background: rgba(200, 200, 200, .55);
+	}
+}
+.sourceItem{
+	display: block;
+	&:not(:last-child){
+		margin-bottom: .15em;
+	}
+}
 .birthNameCue{
 	color: grey;
 	font-style: italic;

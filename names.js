@@ -127,19 +127,18 @@ renderCoParentField = () => {
 	}
 }
 
-// The note under a source of the relations dialog is drawn with mentions and web addresses like every other source, the page draws the escaped note itself, so that part of what it drew is swapped, and when it is not found the page's own html is kept
+// The line under a source of the relations dialog is the page's own line with what it works out, such as the dates of a marriage, drawn from the source without its note, and under it every source of the note on a line of its own, with mentions and web addresses drawn like every other source, so no source ever shares the line of the dates
 let originalBuildRelationVariantExtraHtml = buildRelationVariantExtraHtml
 
 buildRelationVariantExtraHtml = (variant) => {
-	let extraHtml = originalBuildRelationVariantExtraHtml(variant)
+	let detailHtml = originalBuildRelationVariantExtraHtml({
+		...variant,
+		note : null,
+		links : []
+	})
+	let hasSources = typeof variant.note == `string` && variant.note.trim() != ``
 
-	if(typeof variant.note != `string` || variant.note == ``){
-		return extraHtml
-	}
-
-	let escapedNote = escapeHtml(variant.note)
-
-	return extraHtml.includes(escapedNote) ? extraHtml.replace(escapedNote, () => buildNoteHtml(variant.note)) : extraHtml
+	return `${detailHtml}${hasSources ? `<span class="extra sourceList">${buildNoteHtml(variant.note)}</span>` : ``}`
 }
 
 // A birth that was never entered is drawn like a death that is known to exist but has no date, as a question mark and not as a dash, the date is the blank date of the page, so the click still opens the birth dialog

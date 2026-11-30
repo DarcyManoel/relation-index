@@ -16,6 +16,20 @@ function registerPrintSource(link) {
 
 // A note for paper, a mention is the name of the person as it is now, or the last known name when the person was deleted, a web address is the host name with its number when the appendix is on, and the whole address when it is off, everything else is escaped text with its line breaks kept by the stylesheet
 function buildPrintNoteHtml(noteText, options) {
+	let sourceTexts = noteText.split(/\r?\n---\r?\n/)
+
+	if(sourceTexts.length == 1){
+		return buildPrintSingleNoteHtml(noteText, options)
+	}
+
+	return sourceTexts
+		.filter((sourceText) => sourceText.trim() != ``)
+		.map((sourceText) => `<div class="sourceItem">${buildPrintSingleNoteHtml(sourceText, options)}</div>`)
+		.join(``)
+}
+
+// One source, or a whole note, for paper
+function buildPrintSingleNoteHtml(noteText, options) {
 	let html = ``
 	let position = 0
 

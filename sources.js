@@ -292,14 +292,149 @@ document.getElementById(`newPersonDialog`).addEventListener(`close`, () => {
 	}
 })
 
-// The note of a person, the source of a relation, of a place and of a life event
+// A source field is a list of boxes, one source in each, as soon as the last box has text another empty box is added under it, so every source of an item is a box of its own, the box that is in the page stays the first box, and its value is the whole list, the sources joined with a line of three dashes, which is also how the list is saved, so the dialogs keep reading and writing one text, a box that is emptied is removed when it loses the focus, and the last box is always the empty one, a source list is made for the sources of names, dates, gender, relations, places and life events, the note of a person is one text
+let sourceSeparator = `\n---\n`
+
+function getSourceSegment(editor) {
+	return convertDraftToSource(editor, getDraftSourceText(editor))
+}
+
+// Two sources are the same source when they are the same text apart from the case, the spaces and a slash at the end, so the same link is never listed twice
+function normalizeSourceKey(sourceText) {
+	return sourceText.trim().toLowerCase().replace(/\s+/g, ` `).replace(/\/+$/, ``)
+}
+
+// A box is a repeat when a box before it holds the same source, it is marked at once, it is left out of the saved text, and it is removed when the cursor leaves it
+function isSourceBoxRepeat(list, index) {
+	let sourceKey = normalizeSourceKey(getSourceSegment(list.editors[index]))
+
+	return sourceKey != `` && list.editors.slice(0, index).some((editor) => normalizeSourceKey(getSourceSegment(editor)) == sourceKey)
+}
+
+function markRepeatedSources(list) {
+	list.editors.forEach((editor, index) => {
+		let isRepeat = isSourceBoxRepeat(list, index)
+
+		editor.textareaElement.classList.toggle(`repeat`, isRepeat)
+		editor.textareaElement.title = isRepeat ? `This source is already listed, it will not be kept` : ``
+	})
+}
+
+// Makes the list end with exactly one empty box, a box is added when the last one has text, and empty boxes after the first empty one are removed
+function refreshSourceList(list) {
+	if(getSourceSegment(list.editors.at(-1)).trim() != ``){
+		createSourceBox(list)
+	}
+
+	while(list.editors.length > 1 && getSourceSegment(list.editors.at(-1)).trim() == `` && getSourceSegment(list.editors.at(-2)).trim() == `` && document.activeElement !== list.editors.at(-1).textareaElement){
+		removeSourceBox(list, list.editors.length - 1)
+	}
+
+	markRepeatedSources(list)
+}
+
+function removeSourceBox(list, index) {
+	let editor = list.editors[index]
+
+	editor.textareaElement.remove()
+	editor.suggestionsElement.remove()
+
+	list.editors.splice(index, 1)
+}
+
+// An empty box in the middle of the list is taken away when the cursor leaves it
+function trimSourceList(list) {
+	for(let index = list.editors.length - 1; index > 0; index--){
+		let isLastBox = index == list.editors.length - 1
+		let isEmpty = getSourceSegment(list.editors[index]).trim() == ``
+
+		if(((isEmpty && !isLastBox) || (!isEmpty && isSourceBoxRepeat(list, index))) && document.activeElement !== list.editors[index].textareaElement){
+			removeSourceBox(list, index)
+		}
+	}
+
+	refreshSourceList(list)
+}
+
+function createSourceBox(list) {
+	let boxElement = document.createElement(`textarea`)
+
+	boxElement.rows = 2
+	boxElement.placeholder = `Another source (optional)`
+	boxElement.autocomplete = `off`
+	boxElement.disabled = list.primaryElement.disabled
+
+	list.editors.at(-1).suggestionsElement.insertAdjacentElement(`afterend`, boxElement)
+
+	attachSourceMentions(boxElement)
+
+	list.editors.push(sourceEditors.get(boxElement))
+
+	boxElement.addEventListener(`input`, () => refreshSourceList(list))
+	boxElement.addEventListener(`blur`, () => trimSourceList(list))
+}
+
+// Fills the boxes from a saved text, one box for each source and an empty one at the end
+function setSourceList(list, storedText) {
+	let segments = storedText.trim() == `` ? [``] : storedText.split(/\r?\n---\r?\n/).filter((segment, index, allSegments) => allSegments.findIndex((otherSegment) => normalizeSourceKey(otherSegment) == normalizeSourceKey(segment)) == index)
+
+	while(list.editors.length > segments.length){
+		removeSourceBox(list, list.editors.length - 1)
+	}
+
+	while(list.editors.length < segments.length){
+		createSourceBox(list)
+	}
+
+	segments.forEach((segment, index) => {
+		textareaValueDescriptor.set.call(list.editors[index].textareaElement, convertSourceToDraft(list.editors[index], segment))
+	})
+
+	refreshSourceList(list)
+}
+
+function attachSourceList(primaryElement) {
+	if(!primaryElement || primaryElement.tagName != `TEXTAREA`){
+		return
+	}
+
+	attachSourceMentions(primaryElement)
+
+	let list = {
+		primaryElement : primaryElement,
+		editors : [sourceEditors.get(primaryElement)]
+	}
+
+	Object.defineProperty(primaryElement, `value`, {
+		configurable : true,
+		get : () => list.editors
+			.map(getSourceSegment)
+			.filter((segment, index, segments) => segment.trim() != `` && segments.findIndex((otherSegment) => normalizeSourceKey(otherSegment) == normalizeSourceKey(segment)) == index)
+			.join(sourceSeparator),
+		set : (storedText) => setSourceList(list, `${storedText ?? ``}`)
+	})
+
+	primaryElement.addEventListener(`input`, () => refreshSourceList(list))
+
+	// The dialog turns the first box off for a source that the page worked out, so the other boxes follow it
+	new MutationObserver(() => {
+		list.editors.forEach((editor) => {
+			editor.textareaElement.disabled = primaryElement.disabled
+		})
+	}).observe(primaryElement, {
+		attributes : true,
+		attributeFilter : [`disabled`]
+	})
+}
+
+// The note of a person is one text, the sources of everything else are lists of boxes
 attachSourceMentions(document.getElementById(`personNote`), document.getElementById(`personMentionSuggestions`))
-attachSourceMentions(document.getElementById(`nameNote`))
-attachSourceMentions(document.getElementById(`dateNote`))
-attachSourceMentions(document.getElementById(`genderNote`))
-attachSourceMentions(document.getElementById(`relationsNote`))
-attachSourceMentions(document.getElementById(`placeNote`))
-attachSourceMentions(document.getElementById(`lifeEventNote`))
+attachSourceList(document.getElementById(`nameNote`))
+attachSourceList(document.getElementById(`dateNote`))
+attachSourceList(document.getElementById(`genderNote`))
+attachSourceList(document.getElementById(`relationsNote`))
+attachSourceList(document.getElementById(`placeNote`))
+attachSourceList(document.getElementById(`lifeEventNote`))
 
 // The second line of an entry holds the source and nothing else, a mention is a link to the person and a web address is a link to the site, all of it escaped like the note of a person
 buildVariantExtraHtml = (variant) => variant.note ? `<span class="extra">${buildNoteHtml(variant.note)}</span>` : ``
@@ -322,4 +457,99 @@ renderDynamicLinks = (containerId, links, onChange) => {
 	if(document.getElementById(containerId)){
 		originalRenderDynamicLinks(containerId, links, onChange)
 	}
+}
+
+// Every source of a person once, whichever record it is on, the names, the birth, the death, the gender, the relations, the places and the life events, a source that is on several records is listed once with every record that holds it, the key is the normalized text, so the same link in different case or with a slash at the end is the same source, and a note that the page worked out itself is not a source
+function addPersonSources(sourceMap, noteText, contextText) {
+	if(typeof noteText != `string`){
+		return
+	}
+
+	for(let sourceText of noteText.split(/\r?\n---\r?\n/)){
+		let sourceKey = normalizeSourceKey(sourceText)
+
+		if(sourceKey == ``){
+			continue
+		}
+
+		if(!sourceMap.has(sourceKey)){
+			sourceMap.set(sourceKey, {
+				text : sourceText.trim(),
+				contexts : new Set()
+			})
+		}
+
+		sourceMap.get(sourceKey).contexts.add(contextText)
+	}
+}
+
+function collectNodeSources(sourceMap, node, contextText) {
+	if(Array.isArray(node)){
+		node.forEach((item) => collectNodeSources(sourceMap, item, contextText))
+
+		return
+	}
+
+	if(!isPlainObject(node)){
+		return
+	}
+
+	if(!node.isAutoInferred && !`${node.note}`.includes(`computationally inferred`)){
+		addPersonSources(sourceMap, node.note, contextText)
+	}
+
+	for(let [key, value] of Object.entries(node)){
+		if(key != `note`){
+			collectNodeSources(sourceMap, value, contextText)
+		}
+	}
+}
+
+function collectPersonSources(person) {
+	let sourceMap = new Map()
+
+	collectNodeSources(sourceMap, person.names, `Name`)
+	collectNodeSources(sourceMap, person.birth, `Birth`)
+	collectNodeSources(sourceMap, person.death, `Death`)
+	collectNodeSources(sourceMap, person.gender, `Gender`)
+
+	for(let [role, entries] of Object.entries(person.relations ?? {})){
+		for(let entry of Array.isArray(entries) ? entries : []){
+			collectNodeSources(sourceMap, entry, `${relationRoleLabels[role] ?? role} \u00b7 ${getRelationEntryLabel(entry)}`)
+		}
+	}
+
+	for(let place of person.places ?? []){
+		collectNodeSources(sourceMap, place, `Place \u00b7 ${place.name ?? ``}`)
+	}
+
+	for(let customEvent of person.customEvents ?? []){
+		collectNodeSources(sourceMap, customEvent, `Event \u00b7 ${customEvent.startTitle ?? customEvent.title ?? customEvent.name ?? ``}`)
+	}
+
+	return [...sourceMap.values()]
+}
+
+// The island under the two columns of the profile, each source drawn like every other source, with the records that hold it in small muted text under it, the island is empty and hidden when the person has no source
+function renderSourcesIsland() {
+	let islandElement = document.getElementById(`sourcesIsland`)
+	let person = persons[activeHistory.at(-1)]
+
+	if(!person || isDirectoryOpen()){
+		islandElement.innerHTML = ``
+
+		return
+	}
+
+	let sources = collectPersonSources(person)
+
+	islandElement.innerHTML = sources.length == 0 ? `` : `<div class="heading"><span>Sources</span><span class="count">${sources.length}</span></div>${sources.map((source) => `<div class="sourceRow"><div class="sourceText">${buildNoteHtml(source.text)}</div><div class="sourceUsed">${[...source.contexts].map((contextText) => escapeHtml(contextText)).join(` \u00b7 `)}</div></div>`).join(``)}`
+}
+
+let previousViewPerson = viewPerson
+
+viewPerson = (...viewArguments) => {
+	previousViewPerson(...viewArguments)
+
+	renderSourcesIsland()
 }

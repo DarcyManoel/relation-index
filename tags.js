@@ -221,14 +221,14 @@ function sanitizeTags(person) {
 	}
 }
 
-// A note or a source is one text now, the separate links of an older version are put at the end of that text on their own lines, an address that is already in the text is not added twice, the links list of the person is removed, and the links of the relations, places and events become an empty list again because other code of the page expects the list to be there, this is done on every load and import so nothing that was saved is ever lost
+// A note or a source is one text now, the separate links of an older version are put at the end of that text, each as a source of its own, an address that is already in the text is not added twice, the links list of the person is removed, and the links of the relations, places and events become an empty list again because other code of the page expects the list to be there, this is done on every load and import so nothing that was saved is ever lost
 function appendLegacyLinks(noteText, links) {
 	let existingText = typeof noteText == `string` ? noteText : ``
 	let missingLinks = sanitizeLinks({
 		links : links
 	}).filter((link) => !existingText.includes(link))
 
-	return [existingText.trim(), ...missingLinks].filter((textPart) => textPart != ``).join(`\n`)
+	return [existingText.trim(), ...missingLinks].filter((textPart) => textPart != ``).join(`\n---\n`)
 }
 
 // True from the moment any record had links that were moved, so the start and the import know that the migrated data has to be saved
@@ -350,7 +350,7 @@ viewPerson = (...viewArguments) => {
 
 function buildPersonAboutLinkHtml(link) {
 	return isWebAddress(link)
-		? `<a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${escapeHtml(getLinkLabel(link))}</a>`
+		? `<a class="sourceLink" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${escapeHtml(getLinkLabel(link))}</a>`
 		: `<span>${escapeHtml(link)}</span>`
 }
 
@@ -738,7 +738,7 @@ function escapeRegularExpression(text) {
 
 // The note as readable text, which is what the search looks through
 function getNotePlainText(noteText) {
-	return noteText.replace(/@\[(\d+)(?:\|([^\]]*))?\]/g, (token, personId, cachedLabel) => persons[Number(personId)] ? `@${formatMentionName(persons[Number(personId)])}` : `@${cachedLabel || ``}`)
+	return noteText.replace(/\r?\n---\r?\n/g, `\n`).replace(/@\[(\d+)(?:\|([^\]]*))?\]/g, (token, personId, cachedLabel) => persons[Number(personId)] ? `@${formatMentionName(persons[Number(personId)])}` : `@${cachedLabel || ``}`)
 }
 
 // Web addresses in a note lose the punctuation that ends a sentence, and a closing bracket only when it has no opening bracket in the address
@@ -765,6 +765,20 @@ function trimNoteUrl(url) {
 
 // The note of the header, every piece of text is escaped on its own, a mention is a link to the person with the name they have now, a mention of a deleted person is plain text, and a web address is drawn like every other link of the page
 function buildNoteHtml(noteText) {
+	let sourceTexts = noteText.split(/\r?\n---\r?\n/)
+
+	if(sourceTexts.length == 1){
+		return buildSingleNoteHtml(noteText)
+	}
+
+	return sourceTexts
+		.filter((sourceText) => sourceText.trim() != ``)
+		.map((sourceText) => `<span class="sourceItem">${buildSingleNoteHtml(sourceText)}</span>`)
+		.join(``)
+}
+
+// One source, or a whole note, as html
+function buildSingleNoteHtml(noteText) {
 	let html = ``
 	let position = 0
 
