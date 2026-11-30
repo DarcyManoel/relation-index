@@ -26,7 +26,7 @@ function buildPrintNoteHtml(noteText, options) {
 		if(match[1] !== undefined){
 			let mentionedPerson = persons[Number(match[1])]
 
-			html += escapeHtml(mentionedPerson ? formatMentionName(mentionedPerson) : match[2] || `Unknown person`)
+			html += `${escapeHtml(mentionedPerson ? formatMentionName(mentionedPerson) : match[2] || `Unknown person`)}${buildBirthNameCueHtml(mentionedPerson)}`
 		} else {
 			let url = trimNoteUrl(match[0])
 
@@ -113,7 +113,7 @@ function buildPrintRelationItemHtml(item, role, options) {
 	let detailText = getPrintRelationDetailText(role, item.variant)
 	let noteHtml = options.includeAppendix && item.variant.note ? `<div class="itemNote">${buildPrintNoteHtml(item.variant.note, options)}</div>` : ``
 
-	return `<div class="item"><div class="line"><span class="label">${escapeHtml(getRelationEntryLabel(item.entry))}</span>${lifespanText == `` ? `` : `<span class="years">${escapeHtml(lifespanText)}</span>`}${detailText == `` ? `` : `<span class="detail">${escapeHtml(detailText)}</span>`}</div>${noteHtml}</div>`
+	return `<div class="item"><div class="line"><span class="label">${escapeHtml(getRelationEntryLabel(item.entry))}${item.relative ? buildBirthNameCueHtml(item.relative) : ``}</span>${lifespanText == `` ? `` : `<span class="years">${escapeHtml(lifespanText)}</span>`}${detailText == `` ? `` : `<span class="detail">${escapeHtml(detailText)}</span>`}</div>${noteHtml}</div>`
 }
 
 // Parents, siblings, partners and children, each list from the oldest to the youngest by birth year, partners by the year of the union first, a relative with no year goes last, and a list with nobody in it is left out

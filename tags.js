@@ -775,7 +775,7 @@ function buildNoteHtml(noteText) {
 		if(match[1] !== undefined){
 			let person = persons[Number(match[1])]
 
-			html += person ? `<span class="mention" data-person-id="${Number(match[1])}" onclick="event.stopPropagation(); viewPerson(this.dataset.personId)">${escapeHtml(formatMentionName(person))}</span>` : escapeHtml(`@${match[2] || `Unknown person`}`)
+			html += person ? `<span class="mention" data-person-id="${Number(match[1])}" onclick="event.stopPropagation(); viewPerson(this.dataset.personId)">${escapeHtml(formatMentionName(person))}${buildBirthNameCueHtml(person)}</span>` : escapeHtml(`@${match[2] || `Unknown person`}`)
 		} else {
 			let url = trimNoteUrl(match[0])
 
@@ -800,6 +800,7 @@ function findMentionMatches(queryText) {
 		.map(([personId, person]) => ({
 			personId : Number(personId),
 			label : formatMentionName(person),
+			birthNameCueHtml : buildBirthNameCueHtml(person),
 			cueText : [getPreferredDate(person, `birth`)?.year != null ? `b. ${getPreferredDate(person, `birth`).year}` : null, getPreferredDate(person, `death`)?.year != null ? `d. ${getPreferredDate(person, `death`).year}` : null].filter((cuePart) => cuePart).join(` \u00b7 `)
 		}))
 		.sort((firstMatch, secondMatch) => firstMatch.label.localeCompare(secondMatch.label))

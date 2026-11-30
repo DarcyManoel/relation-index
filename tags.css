@@ -1,3 +1,9 @@
+.birthNameCue{
+	color: grey;
+	font-style: italic;
+	font-weight: normal;
+	margin-left: .3em;
+}
 .tagPill{
 	background: var(--tagBackground, rgba(200, 200, 200, .3));
 	border: .08em solid var(--tagBorder, rgba(150, 150, 150, .5));

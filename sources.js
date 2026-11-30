@@ -103,7 +103,7 @@ function updateSourceMentionSuggestions(editor) {
 	editor.index = Math.min(editor.index, editor.matches.length)
 
 	let rowsHtml = editor.matches
-		.map((match, index) => `<div class="mentionRow${index == editor.index ? ` selected` : ``}" data-row-index="${index}"><span class="mentionName">${escapeHtml(match.label)}</span><span class="cue">${escapeHtml(match.cueText)}</span></div>`)
+		.map((match, index) => `<div class="mentionRow${index == editor.index ? ` selected` : ``}" data-row-index="${index}"><span class="mentionName">${escapeHtml(match.label)}${match.birthNameCueHtml}</span><span class="cue">${escapeHtml(match.cueText)}</span></div>`)
 		.join(``)
 	let typedText = range.queryText.trim()
 

@@ -112,6 +112,13 @@ body dialog#printDialog{
 }
 #printDossier{
 	display: none;
+	.birthNameCue{
+		color: #666666;
+		font-size: .9em;
+		font-style: italic;
+		font-weight: normal;
+		margin-left: .25em;
+	}
 }
 @page{
 	margin: 1.6cm 1.8cm 2cm;

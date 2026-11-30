@@ -371,4 +371,6 @@
 	<!-- print.js is read after tags.js because the dossier uses its tag pills and note helpers, nothing in it runs until a key or a button asks for it -->
 	<script type="text/javascript"src="print.js"></script>
 	<script type="text/javascript"src="relations.js"></script>
+	<!-- names.js is read after relations.js because it wraps functions of that file, it puts the birth name cue behind the names of the lists, the pickers, the mentions and the dialogs, and it draws the person on screen again because relations.js already started the app -->
+	<script type="text/javascript"src="names.js"></script>
 </html>
