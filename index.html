@@ -11,6 +11,9 @@
 		<link rel="stylesheet"type="text/css"href="contacts.css">
 		<!-- constellation.css styles the family constellation at the top of the directory -->
 		<link rel="stylesheet"type="text/css"href="constellation.css">
+		<!-- the map library is read from a CDN, its stylesheet has to come before placemap.css, which styles the map button, the map dialog and the place dialog, and which puts its own rules on top of those of the library -->
+		<link rel="stylesheet"type="text/css"href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"crossorigin="">
+		<link rel="stylesheet"type="text/css"href="placemap.css">
 		<!-- print.css holds the print button, its dialog and the whole paper layout, which only shows when printing -->
 		<link rel="stylesheet"type="text/css"href="print.css">
 	</head>
@@ -21,6 +24,7 @@
 				<div id="back" onclick="goBack()"><div class="pill"><span class="icon"></span><span class="label">back</span></div></div>
 				<div id="recent"></div>
 				<div id="directoryButton" onclick="openDirectory()"><div class="pill"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7h11M9 12h11M9 17h11"/><path d="M4 7h.01M4 12h.01M4 17h.01"/></svg></span><span class="label">Directory</span></div></div>
+				<div id="mapButton" onclick="openMapDialog()"><div class="pill"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6-5.3-6-10a6 6 0 0 1 12 0c0 4.7-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></svg></span><span class="label">Map</span></div></div>
 			</div>
 			<!-- center align -->
 			<div>
@@ -351,8 +355,23 @@
 		<dialog id="placeConnectionsDialog">
 			<form onsubmit="event.preventDefault()">
 				<div class="title" id="placeConnectionsTitle"></div>
+				<div class="placeBreadcrumb" id="placeBreadcrumb"></div>
 				<div class="placePeople" id="placePeople"></div>
-				<div class="buttons">
+				<div class="placeRename" id="placeRename" hidden>
+					<input id="placeRenameInput" type="text" list="placeRenameOptions" placeholder="New name, or the name of a place to merge into" autocomplete="off" oninput="updatePlaceRenamePreview()" onkeydown="handlePlaceRenameKey(event)">
+					<datalist id="placeRenameOptions"></datalist>
+					<label class="renameOption" id="placeRenameSubPlacesRow"><input id="placeRenameSubPlaces" type="checkbox" checked onchange="updatePlaceRenamePreview()">Rename the sub-places too</label>
+					<div class="preview" id="placeRenamePreview"></div>
+					<div class="issue" id="placeRenameIssue"></div>
+					<div class="buttons">
+						<button type="button" onclick="closePlaceRename()">Cancel</button>
+						<button type="button" onclick="submitPlaceRename()">Rename / Merge</button>
+					</div>
+				</div>
+				<div class="buttons placeActions">
+					<button type="button" onclick="togglePlaceRename()">Rename / Merge Place</button>
+					<button type="button" onclick="pinPlaceOnMap()">Set / Move Pin</button>
+					<button type="button" onclick="viewPlaceOnMap()">View on Map</button>
 					<button type="button" onclick="closePlaceConnections()">Close</button>
 				</div>
 			</form>
@@ -366,6 +385,24 @@
 					<button type="button" onclick="closeAudit()">Close</button>
 				</div>
 			</form>
+		</dialog>
+		<dialog id="mapDialog">
+			<div class="mapHeader">
+				<div class="title">Map</div>
+				<div class="mapModes" id="mapModes">
+					<div class="choice selected" data-mode="all" onclick="setMapMode('all')">All Places</div>
+					<div class="choice" data-mode="journey" onclick="setMapMode('journey')">Active Person's Journey</div>
+				</div>
+				<select id="mapFamilyFilter" onchange="setMapFamilyFilter(this.value)" aria-label="Family name"></select>
+				<button type="button" class="locate" onclick="startGeocoding(true)">Locate / Geocode Unmapped Places</button>
+				<span class="mapProgress" id="mapProgress" hidden></span>
+				<button type="button" class="close" onclick="closeMapDialog()">Close</button>
+			</div>
+			<div class="mapNotice" id="mapNotice" hidden></div>
+			<div class="mapBody">
+				<div id="mapCanvas"></div>
+				<div class="mapLegend" id="mapLegend" hidden></div>
+			</div>
 		</dialog>
 		<script src="places.js"></script>
 	</body>
@@ -382,6 +419,9 @@
 	<script type="text/javascript"src="contacts.js"></script>
 	<!-- constellation.js is read after contacts.js and before relations.js, it wraps renderDirectory, openDirectory, setDirectoryVisible and getDirectoryGroups, which tags.js already wrapped, so it filters on top of the tag filter -->
 	<script type="text/javascript"src="constellation.js"></script>
+	<!-- Leaflet is read from the CDN just before placemap.js, which wraps the export and the import to carry the positions of places, and which says so in the dialog when Leaflet could not be read -->
+	<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"crossorigin=""></script>
+	<script type="text/javascript"src="placemap.js"></script>
 	<script type="text/javascript"src="relations.js"></script>
 	<!-- names.js is read after relations.js because it wraps functions of that file, it puts the birth name cue behind the names of the lists, the pickers, the mentions and the dialogs, and it draws the person on screen again because relations.js already started the app -->
 	<script type="text/javascript"src="names.js"></script>

@@ -1,0 +1,534 @@
+body #toolbar #mapButton{
+	aspect-ratio: 1;
+	backdrop-filter: none;
+	background: none;
+	box-shadow: none;
+	padding: 0;
+	position: relative;
+	user-select: none;
+	>.pill{
+		backdrop-filter: blur(12px);
+		background: rgba(255, 255, 255, .78);
+		border-radius: .75em;
+		box-shadow: 0 .1em .4em rgba(0, 0, 0, .06);
+		display: flex;
+		height: 100%;
+		left: 0;
+		position: absolute;
+		top: 0;
+		>.icon{
+			color: grey;
+			&:before,
+			&:after{
+				display: none;
+			}
+			>svg{
+				height: 60%;
+				left: 20%;
+				position: absolute;
+				top: 20%;
+				width: 60%;
+			}
+		}
+		>.label{
+			align-items: center;
+			display: flex;
+			opacity: 0;
+			overflow: hidden;
+			white-space: nowrap;
+			width: 0;
+		}
+	}
+	&:hover{
+		z-index: 2;
+		>.pill{
+			background: rgba(255, 255, 255, .95);
+			border-radius: 1em;
+			>.label{
+				opacity: 1;
+				padding-right: .75em;
+				width: auto;
+			}
+		}
+	}
+}
+body dialog#placeConnectionsDialog{
+	form{
+		>.placeBreadcrumb{
+			align-items: center;
+			color: grey;
+			display: flex;
+			flex-wrap: wrap;
+			font-size: .85em;
+			gap: .25em;
+			&:empty{
+				display: none;
+			}
+			>.crumb{
+				border-radius: .35em;
+				padding: 0 .25em;
+				&:not(.current){
+					cursor: pointer;
+					&:hover{
+						background: rgba(200, 200, 200, .3);
+						color: black;
+					}
+				}
+				&.current{
+					color: black;
+				}
+			}
+			>.separator{
+				opacity: .6;
+			}
+		}
+		>.placePeople{
+			>[hidden]{
+				display: none;
+			}
+			>.sectionHeading{
+				color: grey;
+				font-size: .8em;
+				letter-spacing: .1em;
+				margin-top: .35em;
+				text-transform: uppercase;
+				user-select: none;
+				&:first-child{
+					margin-top: 0;
+				}
+			}
+			>.row[data-depth]{
+				padding-left: calc(.5em + var(--depth, 0) * 1.1em);
+			}
+			>.subHeading{
+				align-items: center;
+				border-radius: .5em;
+				cursor: pointer;
+				display: flex;
+				gap: .5em;
+				padding: .25em .5em .25em calc(.5em + var(--depth, 0) * 1.1em);
+				user-select: none;
+				&:hover{
+					background: rgba(200, 200, 200, .3);
+				}
+				>.caret{
+					border-bottom: .3em solid transparent;
+					border-left: .4em solid grey;
+					border-top: .3em solid transparent;
+					flex: none;
+					height: 0;
+					rotate: 90deg;
+					width: 0;
+				}
+				&.collapsed>.caret{
+					rotate: 0deg;
+				}
+				>.label{
+					flex: 1;
+					font-weight: 600;
+					min-width: 0;
+					overflow-wrap: anywhere;
+				}
+				>.count,
+				>.open{
+					color: grey;
+					flex: none;
+					font-size: .8em;
+				}
+				>.open{
+					border-radius: .35em;
+					padding: 0 .25em;
+					&:hover{
+						background: rgba(200, 200, 200, .45);
+						color: black;
+					}
+				}
+			}
+		}
+		>.placeRename{
+			display: flex;
+			flex-direction: column;
+			gap: .5em;
+			&[hidden]{
+				display: none;
+			}
+			>.renameOption{
+				align-items: center;
+				cursor: pointer;
+				display: flex;
+				gap: .5em;
+				&[hidden]{
+					display: none;
+				}
+				>input{
+					appearance: none;
+					background: rgba(200, 200, 200, .3);
+					border: .1em solid black;
+					border-radius: .2em;
+					cursor: pointer;
+					flex: none;
+					height: 1.2em;
+					padding: 0;
+					width: 1.2em;
+					&:checked{
+						background-image: linear-gradient(to top right, transparent calc(50% - .06em), black calc(50% - .06em), black calc(50% + .06em), transparent calc(50% + .06em)), linear-gradient(to bottom right, transparent calc(50% - .06em), black calc(50% - .06em), black calc(50% + .06em), transparent calc(50% + .06em));
+					}
+				}
+			}
+			>.preview{
+				color: grey;
+				font-size: .8em;
+				&:empty{
+					display: none;
+				}
+			}
+			>.issue{
+				color: #dc2626;
+				font-size: .8em;
+				font-weight: bold;
+				&:empty{
+					display: none;
+				}
+			}
+			>.buttons{
+				display: flex;
+				flex-wrap: wrap;
+				gap: .5em;
+				justify-content: flex-end;
+				>button{
+					background: rgba(200, 200, 200, .3);
+					border: none;
+					border-radius: .75em;
+					cursor: pointer;
+					font: inherit;
+					padding: .5em 1em;
+					&:hover{
+						background: rgba(200, 200, 200, .5);
+						border-radius: 1em;
+					}
+				}
+			}
+		}
+	}
+}
+body dialog#mapDialog{
+	height: calc(100dvh - 2em);
+	overflow: hidden;
+	width: min(72em, calc(100vw - 2em));
+	&[open]{
+		display: flex;
+		flex-direction: column;
+		gap: .6em;
+	}
+	>.mapHeader{
+		align-items: center;
+		display: flex;
+		flex: none;
+		flex-wrap: wrap;
+		gap: .5em;
+		>.title{
+			font-weight: bold;
+			margin-right: .25em;
+		}
+		>.mapModes{
+			display: flex;
+			flex-wrap: wrap;
+			gap: .25em;
+			>.choice{
+				background: rgba(200, 200, 200, .3);
+				border-radius: .75em;
+				cursor: pointer;
+				padding: .25em .75em;
+				user-select: none;
+				&:hover{
+					background: rgba(200, 200, 200, .5);
+					border-radius: 1em;
+				}
+				&.selected{
+					background: rgba(200, 200, 200, .5);
+					box-shadow: inset 0 0 0 .1em black;
+				}
+			}
+		}
+		>select{
+			appearance: none;
+			background: rgba(200, 200, 200, .3) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23808080' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right .8em center / .7em no-repeat;
+			border: none;
+			border-radius: .75em;
+			cursor: pointer;
+			font: inherit;
+			max-width: 14em;
+			padding: .25em 2.25em .25em .9em;
+			&:hover{
+				background-color: rgba(200, 200, 200, .5);
+			}
+			&:disabled{
+				cursor: not-allowed;
+				opacity: .5;
+			}
+		}
+		>button{
+			background: rgba(200, 200, 200, .3);
+			border: none;
+			border-radius: .75em;
+			cursor: pointer;
+			font: inherit;
+			padding: .25em .9em;
+			&:hover{
+				background: rgba(200, 200, 200, .5);
+				border-radius: 1em;
+			}
+			&.close{
+				margin-left: auto;
+			}
+		}
+		>.mapProgress{
+			align-items: center;
+			background: rgba(200, 200, 200, .3);
+			border-radius: 1em;
+			color: grey;
+			display: inline-flex;
+			font-size: .8em;
+			gap: .6em;
+			line-height: 1.6;
+			max-width: 100%;
+			padding: 0 .8em;
+			&[hidden]{
+				display: none;
+			}
+			>.text{
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+			}
+			>.stop{
+				color: black;
+				cursor: pointer;
+				flex: none;
+				user-select: none;
+				&:hover{
+					text-decoration: underline;
+				}
+			}
+		}
+	}
+	>.mapNotice{
+		align-items: center;
+		background: rgba(200, 200, 200, .3);
+		border-radius: .75em;
+		color: #444444;
+		display: flex;
+		flex: none;
+		font-size: .85em;
+		gap: .75em;
+		padding: .35em .9em;
+		&[hidden]{
+			display: none;
+		}
+		>.action{
+			cursor: pointer;
+			font-weight: bold;
+			&:hover{
+				text-decoration: underline;
+			}
+		}
+	}
+	>.mapBody{
+		border-radius: .75em;
+		flex: 1;
+		min-height: 14em;
+		overflow: hidden;
+		position: relative;
+		>#mapCanvas{
+			background: rgba(200, 200, 200, .25);
+			height: 100%;
+			width: 100%;
+			&.placingPin{
+				cursor: crosshair;
+				.leaflet-grab,
+				.leaflet-interactive{
+					cursor: crosshair;
+				}
+			}
+		}
+		>.mapLegend{
+			backdrop-filter: blur(12px);
+			background: rgba(255, 255, 255, .85);
+			border-radius: .75em;
+			bottom: 1.6em;
+			box-shadow: 0 .1em .4em rgba(0, 0, 0, .1);
+			display: flex;
+			flex-direction: column;
+			gap: .15em;
+			left: .75em;
+			max-height: 45%;
+			max-width: min(22em, calc(100% - 1.5em));
+			overflow-y: auto;
+			overscroll-behavior: contain;
+			padding: .4em;
+			position: absolute;
+			z-index: 500;
+			&[hidden]{
+				display: none;
+			}
+			>.legendRow{
+				align-items: baseline;
+				border-radius: .5em;
+				cursor: pointer;
+				display: flex;
+				font-size: .85em;
+				gap: .5em;
+				padding: .15em .4em;
+				&:hover{
+					background: rgba(200, 200, 200, .35);
+				}
+				&.unmapped{
+					color: grey;
+					cursor: default;
+					&:hover{
+						background: none;
+					}
+				}
+				>.number{
+					background: #4a76a8;
+					border-radius: 1em;
+					color: #ffffff;
+					flex: none;
+					font-size: .85em;
+					min-width: 1.6em;
+					text-align: center;
+				}
+				&.unmapped>.number{
+					background: rgba(150, 150, 150, .7);
+				}
+				>.text{
+					overflow-wrap: anywhere;
+				}
+			}
+		}
+	}
+}
+#mapCanvas{
+	&,
+	*{
+		transition: none !important;
+	}
+	.mapPinIcon{
+		background: none;
+		border: none;
+	}
+	.mapPin{
+		align-items: center;
+		backdrop-filter: blur(6px);
+		background: rgba(255, 255, 255, .92);
+		border: .15em solid #4a76a8;
+		border-radius: 50%;
+		box-shadow: 0 .1em .4em rgba(0, 0, 0, .25);
+		box-sizing: border-box;
+		color: #2f5276;
+		display: flex;
+		font-family: inherit;
+		font-size: 12px;
+		font-weight: 600;
+		justify-content: center;
+		&.approximate{
+			border-style: dashed;
+		}
+	}
+	.mapStep{
+		align-items: center;
+		background: #4a76a8;
+		border: .15em solid #ffffff;
+		border-radius: 1em;
+		box-shadow: 0 .1em .4em rgba(0, 0, 0, .3);
+		box-sizing: border-box;
+		color: #ffffff;
+		display: flex;
+		font-family: inherit;
+		font-size: 12px;
+		font-weight: 600;
+		height: 26px;
+		justify-content: center;
+	}
+	.mapPopup{
+		.leaflet-popup-content-wrapper{
+			backdrop-filter: blur(14px);
+			background: rgba(255, 255, 255, .9);
+			border-radius: .75em;
+			box-shadow: 0 .25em .8em rgba(0, 0, 0, .15);
+			color: inherit;
+		}
+		.leaflet-popup-tip{
+			background: rgba(255, 255, 255, .9);
+		}
+		.leaflet-popup-content{
+			font: inherit;
+			margin: .75em .9em;
+		}
+	}
+	.mapPopupPlace{
+		display: flex;
+		flex-direction: column;
+		gap: .3em;
+		&:not(:last-child){
+			border-bottom: .06em solid rgba(150, 150, 150, .35);
+			margin-bottom: .6em;
+			padding-bottom: .6em;
+		}
+		>.mapPopupTitle{
+			font-weight: bold;
+			overflow-wrap: anywhere;
+		}
+		>.mapPopupNote{
+			color: grey;
+			font-size: .8em;
+		}
+		>.mapPopupRows{
+			display: flex;
+			flex-direction: column;
+			gap: .15em;
+			max-height: 14em;
+			overflow-y: auto;
+			overscroll-behavior: contain;
+		}
+		>.mapPopupActions{
+			color: #4a76a8;
+			display: flex;
+			flex-wrap: wrap;
+			font-size: .85em;
+			gap: .25em 1em;
+			>span{
+				cursor: pointer;
+				user-select: none;
+				&:hover{
+					text-decoration: underline;
+				}
+			}
+		}
+	}
+	.mapPopupRow{
+		align-items: baseline;
+		display: flex;
+		gap: .6em;
+		justify-content: space-between;
+		>.who{
+			overflow-wrap: anywhere;
+			&:not(.plain){
+				cursor: pointer;
+				&:hover{
+					text-decoration: underline;
+				}
+			}
+		}
+		>.what{
+			color: grey;
+			flex: none;
+			font-size: .85em;
+			text-align: right;
+		}
+	}
+	.mapPopupMore{
+		color: grey;
+		font-size: .85em;
+	}
+}
