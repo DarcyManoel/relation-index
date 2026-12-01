@@ -1509,10 +1509,9 @@ function buildRelationEntryHtml(ownerId, role, entry) {
 	let preferredGenderValue = person ? getPreferredGender(person)?.value : null
 	let genderValue = genderOptions.some((option) => option.value === preferredGenderValue) ? preferredGenderValue : `unknown`
 	let variant = getPreferredRelationVariant(entry)
-	let birthYear = person ? getPreferredDate(person, `birth`)?.year : null
 	let hasConflict = entry.variants.some((entryVariant) => entryVariant.hasConflict)
 	let isQuestioned = entry.variants.some((entryVariant) => entryVariant.isQuestioned)
-	let metaText = [isPlainText ? `Plain text` : birthYear ?? ``, variant ? relationSubtypeLabels[variant.subtype] ?? `` : ``, role == `partners` && variant ? getPartnerYearsText(variant) : ``].filter((part) => part !== ``).join(` \u00b7 `)
+	let metaText = [isPlainText ? `Plain text` : ``, variant ? relationSubtypeLabels[variant.subtype] ?? `` : ``, role == `partners` && variant ? getPartnerYearsText(variant) : ``].filter((part) => part !== ``).join(` \u00b7 `)
 	let warningHtml = `${hasConflict ? `<span class="warning" title="This kind of link disagrees with the parents entered">!</span>` : ``}${isQuestioned ? `<span class="warning" title="The parents this was worked out from have changed">?</span>` : ``}`
 
 	return `<div class="entry"><div class="badge ${role} ${genderValue}${isPlainText ? ` plain` : ``}"></div><div class="info"><div class="name${isPlainText ? `` : ` linked`}"${isPlainText ? `` : ` onclick="viewPerson(${entry.personId})"`}><span class="text">${escapeHtml(getRelationEntryLabel(entry))}</span>${warningHtml}${isPlainText ? `<span class="promote" onclick="promoteTextRelation(${ownerId}, ${escapeHtml(JSON.stringify(role))}, ${escapeHtml(JSON.stringify(entry.text))})">create profile</span>` : ``}</div><div class="meta">${escapeHtml(metaText)}</div></div></div>`

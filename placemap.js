@@ -268,7 +268,7 @@ function buildMapPopupHtml(group) {
 				})
 				.join(`, `)
 
-			return `<div class="mapPopupRow"><span class="who" data-person-id="${connection.personId}" onclick="openMapPerson(this)">${escapeHtml(getNameLabel(connection.person))}</span><span class="what">${escapeHtml(rolesText)}</span></div>`
+			return `<div class="mapPopupRow"><span class="who" data-person-id="${connection.personId}" onclick="openMapPerson(this)">${escapeHtml(getNameLabel(connection.person))}${buildPersonCueHtml(connection.person)}</span><span class="what">${escapeHtml(rolesText)}</span></div>`
 		}).join(``)
 		let moreText = connections.length > shownConnections.length ? `<div class="mapPopupMore">and ${connections.length - shownConnections.length} more</div>` : ``
 		let approximateText = place.isApproximate ? `<div class="mapPopupNote">Placed on a broader place, not exact</div>` : ``

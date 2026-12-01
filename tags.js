@@ -814,8 +814,8 @@ function findMentionMatches(queryText) {
 		.map(([personId, person]) => ({
 			personId : Number(personId),
 			label : formatMentionName(person),
-			birthNameCueHtml : buildBirthNameCueHtml(person),
-			cueText : [getPreferredDate(person, `birth`)?.year != null ? `b. ${getPreferredDate(person, `birth`).year}` : null, getPreferredDate(person, `death`)?.year != null ? `d. ${getPreferredDate(person, `death`).year}` : null].filter((cuePart) => cuePart).join(` \u00b7 `)
+			birthNameCueHtml : buildPersonCueHtml(person),
+			cueText : ``
 		}))
 		.sort((firstMatch, secondMatch) => firstMatch.label.localeCompare(secondMatch.label))
 		.slice(0, 6)

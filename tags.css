@@ -65,6 +65,14 @@ a.sourceLink{
 	font-weight: normal;
 	margin-left: .3em;
 }
+.lifespanCue{
+	color: grey;
+	font-size: .85em;
+	font-style: normal;
+	font-weight: normal;
+	margin-left: .4em;
+	white-space: nowrap;
+}
 .tagPill{
 	background: var(--tagBackground, rgba(200, 200, 200, .3));
 	border: .08em solid var(--tagBorder, rgba(150, 150, 150, .5));
