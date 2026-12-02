@@ -215,6 +215,11 @@ body dialog#printDialog{
 					flex-wrap: wrap;
 					gap: 1.5mm;
 				}
+				>.causeOfDeath{
+					color: #555555;
+					font-size: 9.5pt;
+					overflow-wrap: anywhere;
+				}
 				>.contacts{
 					display: grid;
 					gap: .6mm 4mm;

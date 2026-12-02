@@ -103,7 +103,7 @@ function buildPrintContactsHtml(person, options) {
 function buildPrintHeaderHtml(person, options) {
 	let tagsHtml = options.includeTags ? (person.tags ?? []).map((tagText) => buildTagPillHtml(tagText)).join(``) : ``
 
-	return `<header class="dossierHeader"><div class="silhouette ${escapeHtml(getPreferredGender(person)?.value ?? `unknown`)}"></div><div class="identity"><div class="name">${buildNameHtml(getPreferredName(person))}</div><div class="dates">${buildPrintLifespanHtml(person)}</div>${tagsHtml == `` ? `` : `<div class="tags">${tagsHtml}</div>`}${buildPrintContactsHtml(person, options)}</div></header>`
+	return `<header class="dossierHeader"><div class="silhouette ${escapeHtml(getPreferredGender(person)?.value ?? `unknown`)}"></div><div class="identity"><div class="name">${buildNameHtml(getPreferredName(person))}</div><div class="dates">${buildPrintLifespanHtml(person)}</div>${options.includeCauseOfDeath && person.causeOfDeath ? `<div class="causeOfDeath">Cause of death: ${escapeHtml(person.causeOfDeath)}</div>` : ``}${tagsHtml == `` ? `` : `<div class="tags">${tagsHtml}</div>`}${buildPrintContactsHtml(person, options)}</div></header>`
 }
 
 function buildPrintBiographyHtml(person, options) {
@@ -334,6 +334,7 @@ function getDefaultPrintOptions(person) {
 	return {
 		includeBiography : Boolean(person.note),
 		includeTags : (person.tags ?? []).length > 0,
+		includeCauseOfDeath : (person.causeOfDeath ?? ``) != ``,
 		includeContacts : false,
 		includeRelations : true,
 		includeFamilyTimeline : true,
@@ -349,6 +350,7 @@ function readPrintOptions() {
 	return {
 		includeBiography : document.getElementById(`printBiography`).checked,
 		includeTags : document.getElementById(`printTags`).checked,
+		includeCauseOfDeath : document.getElementById(`printCauseOfDeath`).checked,
 		includeContacts : document.getElementById(`printContacts`).checked,
 		includeRelations : document.getElementById(`printRelations`).checked,
 		includeFamilyTimeline : document.getElementById(`printFamilyTimeline`).checked,
@@ -387,6 +389,7 @@ function openPrintDialog() {
 	for(let [elementId, isChecked, isAvailable] of [
 		[`printBiography`, defaultOptions.includeBiography, Boolean(person.note)],
 		[`printTags`, defaultOptions.includeTags, (person.tags ?? []).length > 0],
+		[`printCauseOfDeath`, defaultOptions.includeCauseOfDeath, (person.causeOfDeath ?? ``) != ``],
 		[`printContacts`, defaultOptions.includeContacts, getContactEntries(person, false).length + getContactEntries(person, true).length > 0],
 		[`printRelations`, true, true],
 		[`printFamilyTimeline`, true, getTimelineFamilyEntries(activeHistory.at(-1)).length > 0],

@@ -1,0 +1,44 @@
+body #profile #header{
+	--headerContentHeight: 9.6em;
+	--headerPaddingHeight: 2.5em;
+	height: calc(var(--headerContentHeight) + var(--headerPaddingHeight));
+	min-height: 0;
+	overflow: hidden;
+	@media (max-width: 54em){
+		align-content: flex-start;
+		height: calc(var(--headerContentHeight) + var(--headerPaddingHeight) + 1em + 7em);
+	}
+	>.silhouette{
+		height: var(--headerContentHeight);
+		width: var(--headerContentHeight);
+	}
+	>#details{
+		align-self: stretch;
+		max-height: var(--headerContentHeight);
+		min-height: 0;
+		min-width: 0;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+	>#headerAbout{
+		min-height: 0;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		@media (max-width: 54em){
+			flex: 0 0 100%;
+			height: 7em;
+			margin-left: 0;
+		}
+		&.blank{
+			@media (max-width: 54em){
+				flex: 0 0 100%;
+				margin-left: 0;
+			}
+		}
+		>.contacts .contactPill>.copiedTip{
+			bottom: auto;
+			top: 50%;
+			translate: -50% -50%;
+		}
+	}
+}
