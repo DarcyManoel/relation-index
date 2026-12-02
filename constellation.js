@@ -10,7 +10,10 @@ let constellationGenderColors = {
 
 // The measures of the picture in pixels, the height never changes and the width follows the directory, when the trees need more room than that the picture scrolls sideways instead of squeezing them together, so two trees never touch
 let constellationHeightPixels = 260
-let constellationLeftMarginPixels = 44
+let constellationLeftMarginPixels = 60
+
+// The width of the strip of years at the left, it stays in view when the picture scrolls sideways, the first dot is further from the left edge than the strip is wide, so no dot is ever under it
+let constellationAxisWidthPixels = 46
 let constellationRightMarginPixels = 16
 let constellationTopMarginPixels = 16
 let constellationBottomMarginPixels = 16
@@ -56,6 +59,13 @@ let directoryHighlight = null
 
 // How far the rings of the highlight stand off the dots
 let constellationFamilyCirclePaddingPixels = 9
+
+// The person under the pointer on the picture, the dot that is closest to the pointer, within the snap distance, the distance is wider than the dot, so a small dot is easy to aim at, and the pointer can be anywhere near it, the label that says who the dot is, and how much the rest of the picture fades while a person is under the pointer, the person and their parents, siblings, partners and children stay as they are, everybody else, in the same tree and in the other trees, fades to the same low strength
+let hoveredConstellationPersonId = null
+let constellationSnapRadiusPixels = 16
+let constellationLabelFontPixels = 12
+let constellationUnrelatedFadeFactor = .18
+let constellationUnrelatedLineStyle = `rgba(90, 90, 90, .08)`
 
 // Every link between two people that have pages, written once whichever of the two lists it was found in, parents and children are one kind of link with a direction, the people are in the order of their ids so the picture is the same every time
 function buildConstellationGraph() {
@@ -408,6 +418,7 @@ function buildConstellationLayout() {
 	}
 
 	return {
+		graph : graph,
 		clusters : clusters,
 		nodeByPersonId : nodeByPersonId,
 		totalWidth : totalWidth,
@@ -469,6 +480,45 @@ function buildConstellationCluster(tree, graph, getX) {
 			bottom : Math.max(...nodes.map((node) => node.y)) + padding
 		}
 	}
+}
+
+// The person and everybody directly related to them, their parents, siblings, partners and children, as the links of the page have them, the ones the user wrote and the ones the page worked out, from both sides of every link
+function getConstellationDirectRelationIds(layout, personId) {
+	let graph = layout.graph
+	let relationIds = new Set([personId])
+
+	if(!graph || !graph.parents.has(personId)){
+		return relationIds
+	}
+
+	for(let mapKey of [`parents`, `siblings`, `partners`, `children`]){
+		for(let relativeId of graph[mapKey].get(personId)){
+			relationIds.add(relativeId)
+		}
+	}
+
+	return relationIds
+}
+
+// The dot that is closest to a point, within the snap distance, with the tree it is in and how far away it is, nothing when no dot is near enough, a tie goes to the dot that comes first, so the answer never flickers between two dots
+function findConstellationNearestNode(layout, pointX, pointY) {
+	let nearest = null
+
+	layout.clusters.forEach((cluster, clusterIndex) => {
+		for(let node of cluster.nodes){
+			let distance = Math.hypot(node.x - pointX, node.y - pointY)
+
+			if(distance <= constellationSnapRadiusPixels && (!nearest || distance < nearest.distance)){
+				nearest = {
+					node : node,
+					clusterIndex : clusterIndex,
+					distance : distance
+				}
+			}
+		}
+	})
+
+	return nearest
 }
 
 // The tree under a point, the halo box counts as the tree, so pointing near it is enough, the boxes of two trees never meet
@@ -634,6 +684,9 @@ function paintConstellation() {
 		canvasElement.height = Math.round(constellationHeightPixels * pixelRatio)
 	}
 
+	// The picture starts under the strip of years, which is in front of it and stays at the left when the box scrolls
+	canvasElement.style.marginLeft = document.getElementById(`constellationAxis`) ? `-${constellationAxisWidthPixels}px` : `0px`
+
 	let context = canvasElement.getContext(`2d`)
 
 	context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
@@ -641,59 +694,43 @@ function paintConstellation() {
 	context.font = `10px sans-serif`
 	context.textBaseline = `middle`
 
+	// The lines of the years run the whole width behind the dots, the years themselves are drawn in the strip at the left, which does not scroll
 	if(layout.hasDatedTrees){
 		let yearStep = getConstellationYearStep(layout.maxYear - layout.minYear)
 
 		context.lineWidth = 1
+		context.strokeStyle = `rgba(150, 150, 150, .22)`
 
 		for(let year = Math.ceil(layout.minYear / yearStep) * yearStep; year <= layout.maxYear; year += yearStep){
 			let lineHeight = Math.round(layout.getYearHeight(year)) + .5
 
-			context.strokeStyle = `rgba(150, 150, 150, .22)`
 			context.beginPath()
-			context.moveTo(constellationLeftMarginPixels - 8, lineHeight)
+			context.moveTo(0, lineHeight)
 			context.lineTo(widthPixels, lineHeight)
 			context.stroke()
-
-			context.fillStyle = `rgba(128, 128, 128, .9)`
-			context.textAlign = `left`
-			context.fillText(`${year}`, 4, lineHeight)
 		}
 	}
 
 	if(layout.hasUndatedTrees){
 		context.fillStyle = `rgba(200, 200, 200, .2)`
 		context.fillRect(0, layout.bandTop, widthPixels, layout.bandBottom - layout.bandTop)
-		context.fillStyle = `rgba(128, 128, 128, .9)`
-		context.textAlign = `left`
-		context.fillText(`No dates`, 4, layout.bandTop + (layout.bandBottom - layout.bandTop) / 2)
 	}
 
 	// While a row is highlighted the lines fade back, except the ones between two people of the family name, which are drawn stronger, so the lineage shows through the generations
 	let highlightMemberIds = directoryHighlight && directoryHighlight.memberIds.size > 0 ? directoryHighlight.memberIds : null
 
-	context.lineWidth = 1
+	// While a person is under the pointer only the person and their direct relations keep their dots, and the lines between them are drawn crisp, every other line fades
+	let hoverCluster = hoveredConstellationPersonId !== null && hoveredConstellationIndex !== null ? layout.clusters[hoveredConstellationIndex] ?? null : null
+	let focusIds = hoverCluster && hoverCluster.nodeById.has(hoveredConstellationPersonId) ? getConstellationDirectRelationIds(layout, hoveredConstellationPersonId) : null
 
-	for(let [strokeStyle, isFamilyLink] of highlightMemberIds ? [[`rgba(90, 90, 90, .14)`, false], [`rgba(74, 118, 168, .75)`, true]] : [[`rgba(90, 90, 90, .4)`, false]]){
-		context.strokeStyle = strokeStyle
-
-		for(let cluster of layout.clusters){
-			context.beginPath()
-
-			for(let [firstId, secondId] of cluster.links){
-				if(highlightMemberIds && (highlightMemberIds.has(firstId) && highlightMemberIds.has(secondId)) != isFamilyLink){
-					continue
-				}
-
-				let firstNode = cluster.nodeById.get(firstId)
-				let secondNode = cluster.nodeById.get(secondId)
-
-				context.moveTo(Math.round(firstNode.x) + .5, Math.round(firstNode.y) + .5)
-				context.lineTo(Math.round(secondNode.x) + .5, Math.round(secondNode.y) + .5)
-			}
-
-			context.stroke()
-		}
+	if(focusIds){
+		strokeConstellationLinks(context, layout, constellationUnrelatedLineStyle, 1, (firstId, secondId) => !(focusIds.has(firstId) && focusIds.has(secondId)))
+		strokeConstellationLinks(context, layout, `rgba(40, 40, 40, .85)`, 1.5, (firstId, secondId) => focusIds.has(firstId) && focusIds.has(secondId))
+	} else if(highlightMemberIds){
+		strokeConstellationLinks(context, layout, `rgba(90, 90, 90, .14)`, 1, (firstId, secondId) => !(highlightMemberIds.has(firstId) && highlightMemberIds.has(secondId)))
+		strokeConstellationLinks(context, layout, `rgba(74, 118, 168, .75)`, 1, (firstId, secondId) => highlightMemberIds.has(firstId) && highlightMemberIds.has(secondId))
+	} else {
+		strokeConstellationLinks(context, layout, `rgba(90, 90, 90, .4)`, 1, () => true)
 	}
 
 	let activeMemberIds = getActiveConstellationMemberIds()
@@ -739,7 +776,10 @@ function paintConstellation() {
 			let isFamilyMember = highlightMemberIds !== null && highlightMemberIds.has(node.personId)
 			let isDimmed = directoryHighlight !== null && highlightMemberIds !== null && !isFamilyMember && node.personId !== directoryHighlight.personId
 
-			context.globalAlpha = isDimmed ? .2 : node.isEstimated ? .5 : 1
+			let isDirectRelation = focusIds !== null && node.personId !== hoveredConstellationPersonId && focusIds.has(node.personId)
+			let hoverFactor = !focusIds || focusIds.has(node.personId) ? 1 : constellationUnrelatedFadeFactor
+
+			context.globalAlpha = (isDimmed ? .2 : node.isEstimated ? .5 : 1) * hoverFactor
 			context.fillStyle = constellationGenderColors[node.genderValue] ?? constellationGenderColors.unknown
 			context.beginPath()
 			context.arc(node.x, node.y, constellationDotRadiusPixels, 0, Math.PI * 2)
@@ -756,6 +796,14 @@ function paintConstellation() {
 				context.arc(node.x, node.y, constellationDotRadiusPixels + 2.5, 0, Math.PI * 2)
 				context.stroke()
 				context.restore()
+			}
+
+			if(isDirectRelation){
+				context.lineWidth = 1.5
+				context.strokeStyle = `rgba(74, 118, 168, .95)`
+				context.beginPath()
+				context.arc(node.x, node.y, constellationDotRadiusPixels + 3, 0, Math.PI * 2)
+				context.stroke()
 			}
 
 			if(node.personId === activePersonId){
@@ -781,6 +829,137 @@ function paintConstellation() {
 		context.strokeStyle = `#000000`
 		context.stroke()
 	}
+
+	// The person under the pointer gets a ring of their own, a white ring under a black one, so it stands out from the rings of the active person and of the family, and a small label that says who it is, so the person can be sure before opening them
+	let pointedNode = hoverCluster ? hoverCluster.nodeById.get(hoveredConstellationPersonId) : null
+
+	if(pointedNode){
+		context.beginPath()
+		context.arc(pointedNode.x, pointedNode.y, constellationDotRadiusPixels + 5, 0, Math.PI * 2)
+		context.lineWidth = 4
+		context.strokeStyle = `rgba(255, 255, 255, .95)`
+		context.stroke()
+		context.lineWidth = 2
+		context.strokeStyle = `#000000`
+		context.stroke()
+
+		drawConstellationLabel(context, pointedNode, widthPixels)
+	}
+
+	paintConstellationAxis(layout, pixelRatio)
+}
+
+// Strokes the links that the test says yes to, one color and one width, tree by tree
+function strokeConstellationLinks(context, layout, strokeStyle, lineWidth, shouldDraw) {
+	context.strokeStyle = strokeStyle
+	context.lineWidth = lineWidth
+
+	for(let cluster of layout.clusters){
+		let hasLink = false
+
+		context.beginPath()
+
+		for(let [firstId, secondId] of cluster.links){
+			if(!shouldDraw(firstId, secondId)){
+				continue
+			}
+
+			let firstNode = cluster.nodeById.get(firstId)
+			let secondNode = cluster.nodeById.get(secondId)
+
+			context.moveTo(Math.round(firstNode.x) + .5, Math.round(firstNode.y) + .5)
+			context.lineTo(Math.round(secondNode.x) + .5, Math.round(secondNode.y) + .5)
+
+			hasLink = true
+		}
+
+		if(hasLink){
+			context.stroke()
+		}
+	}
+}
+
+// The strip of years at the left, a canvas of its own that is stuck to the left edge of the box that scrolls, so the years stay in view when the trees scroll sideways, its background is a frosted strip made by the style, the years are drawn at the same heights as the lines of the years of the picture, and the label of the band of the people with no dates is here too
+function paintConstellationAxis(layout, pixelRatio) {
+	let axisElement = document.getElementById(`constellationAxis`)
+
+	if(!axisElement){
+		return
+	}
+
+	if(axisElement.style.height != `${constellationHeightPixels}px` || axisElement.width != Math.round(constellationAxisWidthPixels * pixelRatio)){
+		axisElement.style.width = `${constellationAxisWidthPixels}px`
+		axisElement.style.height = `${constellationHeightPixels}px`
+		axisElement.width = Math.round(constellationAxisWidthPixels * pixelRatio)
+		axisElement.height = Math.round(constellationHeightPixels * pixelRatio)
+	}
+
+	let context = axisElement.getContext(`2d`)
+
+	context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
+	context.clearRect(0, 0, constellationAxisWidthPixels, constellationHeightPixels)
+	context.font = `10px sans-serif`
+	context.textAlign = `left`
+	context.textBaseline = `middle`
+	context.fillStyle = `rgba(110, 110, 110, .95)`
+
+	if(layout.hasDatedTrees){
+		let yearStep = getConstellationYearStep(layout.maxYear - layout.minYear)
+
+		for(let year = Math.ceil(layout.minYear / yearStep) * yearStep; year <= layout.maxYear; year += yearStep){
+			context.fillText(`${year}`, 6, Math.round(layout.getYearHeight(year)) + .5)
+		}
+	}
+
+	if(layout.hasUndatedTrees){
+		context.fillText(`No dates`, 6, layout.bandTop + (layout.bandBottom - layout.bandTop) / 2)
+	}
+}
+
+// The label over a dot, the name and the years of the person in a small pill, over the dot when there is room above it and under it when there is not, and kept inside the picture on both sides
+function drawConstellationLabel(context, node, widthPixels) {
+	let person = persons[node.personId]
+
+	if(!person){
+		return
+	}
+
+	let nameText = getNameLabel(person)
+	let lifespanText = typeof getLifespanCueText == `function` ? getLifespanCueText(person) : ``
+	let paddingPixels = 7
+	let gapPixels = 6
+	let heightPixels = constellationLabelFontPixels + 10
+
+	context.font = `${constellationLabelFontPixels}px sans-serif`
+	context.textBaseline = `middle`
+	context.textAlign = `left`
+
+	let nameWidth = context.measureText(nameText).width
+	let lifespanWidth = lifespanText == `` ? 0 : context.measureText(lifespanText).width
+	let labelWidth = paddingPixels * 2 + nameWidth + (lifespanText == `` ? 0 : gapPixels + lifespanWidth)
+	let left = Math.min(Math.max(node.x - labelWidth / 2, 2), Math.max(widthPixels - labelWidth - 2, 2))
+	let top = node.y - constellationDotRadiusPixels - 9 - heightPixels < 2 ? node.y + constellationDotRadiusPixels + 9 : node.y - constellationDotRadiusPixels - 9 - heightPixels
+
+	traceConstellationHalo(context, {
+		left : left,
+		right : left + labelWidth,
+		top : top,
+		bottom : top + heightPixels
+	})
+
+	context.fillStyle = `rgba(255, 255, 255, .95)`
+	context.fill()
+	context.lineWidth = 1
+	context.strokeStyle = `rgba(120, 120, 120, .55)`
+	context.stroke()
+
+	context.fillStyle = `#111111`
+	context.fillText(nameText, left + paddingPixels, top + heightPixels / 2)
+
+	if(lifespanText != ``){
+		context.fillStyle = `#808080`
+		context.fillText(lifespanText, left + paddingPixels + nameWidth + gapPixels, top + heightPixels / 2)
+	}
 }
 
 // The halo fades in over a short time when the pointer comes to a tree
@@ -795,12 +974,23 @@ function stepConstellationAnimation(timeMilliseconds) {
 	}
 }
 
-function setHoveredConstellationIndex(clusterIndex) {
-	if(clusterIndex === hoveredConstellationIndex){
+// The tree and the person that are under the pointer, a new tree fades its halo in, and a new person in the same tree only draws the picture again at once, so the ring follows the pointer without lag
+function setConstellationHover(clusterIndex, personId) {
+	if(clusterIndex === hoveredConstellationIndex && personId === hoveredConstellationPersonId){
 		return
 	}
 
+	let hasClusterChanged = clusterIndex !== hoveredConstellationIndex
+
 	hoveredConstellationIndex = clusterIndex
+	hoveredConstellationPersonId = personId
+
+	if(!hasClusterChanged){
+		paintConstellation()
+
+		return
+	}
+
 	constellationHoverProgress = clusterIndex === null ? 1 : 0
 	constellationHoverStartMilliseconds = performance.now()
 
@@ -817,6 +1007,10 @@ function setHoveredConstellationIndex(clusterIndex) {
 	}
 }
 
+function setHoveredConstellationIndex(clusterIndex) {
+	setConstellationHover(clusterIndex, null)
+}
+
 function getConstellationPointerPosition(event) {
 	let rectangle = document.getElementById(`constellationCanvas`).getBoundingClientRect()
 
@@ -826,18 +1020,28 @@ function getConstellationPointerPosition(event) {
 	}
 }
 
+// The dot that is closest to the pointer is the one that is pointed at, and its tree is the tree that is hovered, with no dot near, the tree whose box the pointer is in is hovered, as before, and with nothing near the cursor stays an arrow
 function handleConstellationPointerMove(event) {
 	let position = getConstellationPointerPosition(event)
-	let clusterIndex = findConstellationClusterIndexAt(constellationLayout, position.x, position.y)
+	let nearest = findConstellationNearestNode(constellationLayout, position.x, position.y)
+	let clusterIndex = nearest ? nearest.clusterIndex : findConstellationClusterIndexAt(constellationLayout, position.x, position.y)
 
 	document.getElementById(`constellationCanvas`).style.cursor = clusterIndex == -1 ? `default` : `pointer`
 
-	setHoveredConstellationIndex(clusterIndex == -1 ? null : clusterIndex)
+	setConstellationHover(clusterIndex == -1 ? null : clusterIndex, nearest ? nearest.node.personId : null)
 }
 
-// Clicking a tree filters the directory to it, clicking the tree that is chosen, or the empty space, shows everybody again
+// Clicking near a dot opens that person, the directory closes as it does when a person of the list is clicked, a click in a tree where no dot is near filters the directory to that tree, clicking the tree that is chosen, or the empty space, shows everybody again, a tap on a phone has no pointer before it, so the dot is looked for at the place of the tap
 function handleConstellationClick(event) {
 	let position = getConstellationPointerPosition(event)
+	let nearest = findConstellationNearestNode(constellationLayout, position.x, position.y)
+
+	if(nearest){
+		viewPerson(nearest.node.personId)
+
+		return
+	}
+
 	let clusterIndex = findConstellationClusterIndexAt(constellationLayout, position.x, position.y)
 	let activeMemberIds = getActiveConstellationMemberIds()
 
@@ -869,7 +1073,7 @@ function buildConstellationStatusHtml(layout) {
 	let activeMemberIds = getActiveConstellationMemberIds()
 
 	if(activeMemberIds === null){
-		return `<span class="hint">${layout.treeCount} ${layout.treeCount == 1 ? `family tree` : `family trees`}${layout.loneCount > 0 ? `, ${layout.loneCount} unconnected` : ``} \u00b7 height is year of birth, lighter dots are estimated \u00b7 hover a tree and click it to show only its people</span>`
+		return `<span class="hint">${layout.treeCount} ${layout.treeCount == 1 ? `family tree` : `family trees`}${layout.loneCount > 0 ? `, ${layout.loneCount} unconnected` : ``} \u00b7 height is year of birth, lighter dots are estimated \u00b7 point at a dot to see who it is and click to open them, click in a tree to show only its people</span>`
 	}
 
 	let namedId = [...activeMemberIds].sort((firstId, secondId) => (getConstellationKnownYear(firstId) ?? Infinity) - (getConstellationKnownYear(secondId) ?? Infinity) || firstId - secondId)[0]
@@ -899,11 +1103,12 @@ renderDirectory = () => {
 
 	constellationLayout = buildConstellationLayout()
 	hoveredConstellationIndex = null
+	hoveredConstellationPersonId = null
 	constellationHoverProgress = 1
 	hoveredDirectoryRowElement = null
 	directoryHighlight = null
 
-	groupsElement.insertAdjacentHTML(`beforebegin`, `<div class="constellation"><div class="scroller"><canvas id="constellationCanvas" aria-label="Family constellation, every person is a dot and the height is the year of birth"></canvas></div><div class="status">${buildConstellationStatusHtml(constellationLayout)}</div></div>`)
+	groupsElement.insertAdjacentHTML(`beforebegin`, `<div class="constellation"><div class="scroller"><canvas id="constellationAxis" aria-hidden="true"></canvas><canvas id="constellationCanvas" aria-label="Family constellation, every person is a dot and the height is the year of birth"></canvas></div><div class="status">${buildConstellationStatusHtml(constellationLayout)}</div></div>`)
 
 	if(groupsElement.children.length == 0){
 		groupsElement.insertAdjacentHTML(`beforeend`, `<div class="noMatch">Nobody in this family tree has the chosen tag.</div>`)
