@@ -539,7 +539,7 @@ function sanitizeRelations(person) {
 
 	// The links kept from being worked out are only role:personId texts of people who still exist and who are not the person themselves, each once
 	let blockedInferences = [...new Set(Array.isArray(person.relations.blockedInferences) ? person.relations.blockedInferences : [])].filter((key) => {
-		if(typeof key != `string` || !/^(siblings|partners):\d+$/.test(key)){
+		if(typeof key != `string` || !/^(parents|siblings|partners|children):\d+$/.test(key)){
 			return false
 		}
 
@@ -554,7 +554,6 @@ function sanitizeRelations(person) {
 
 	person.relations = cleanedRelations
 
-	removeObsoleteInferences(person)
 	cleanupRelations(person)
 }
 
@@ -611,104 +610,105 @@ function isActiveLink(role, ownerId, targetId, subtype) {
 	return isDerivationKeyActive(buildDerivationKey(role, ownerId, targetId, subtype), new Set())
 }
 
-// The kinds of parent link that count for working out siblings and partners, a link that is biological, non-biological or whose kind is not known is a direct parent, a step link is not, and what the user has not said is counted because a link that was added with no kind is the usual way a parent is entered
-let directParentSubtypes = [`biological`, `non-biological`, `unknown`]
-
-// The kinds of sibling link that the user can choose and that the page then never questions, a half, a step or a non-biological sibling is the word of the user and is left as it is
-let manualOnlySiblingSubtypes = [`half`, `step`, `non-biological`]
-
-// The kind of a parent link that counts as direct, from the starred source of the entry, nothing when the source was worked out by the page, or is a step link, so an inference is never built on another inference
-function getDirectParentSubtype(entry) {
-	let variant = getPreferredRelationVariant(entry)
-
-	return variant && !variant.isAutoInferred && directParentSubtypes.includes(variant.subtype) ? variant.subtype : null
+// Everyone who has a page that is an active biological link in a role of a person
+function getActiveBiologicalIds(role, ownerId) {
+	return (persons[ownerId]?.relations?.[role] ?? [])
+		.filter((entry) => entry.personId != null && isActiveLink(role, ownerId, entry.personId, `biological`))
+		.map((entry) => entry.personId)
 }
 
-// The direct parents of everyone for a whole pass, and from them who the children of each parent are, a link is found on the Parents list of the child and on the Children list of the parent, so a link that was only written on one side is still found, when both sides have it the Parents list of the child decides, and a link that is a step link on the side of the child is not read as a direct one from the other side, inverseOnlyKeys holds the child:parent links that were found only on the side of the parent, which is what a derivation has to be written about
+// The parents that count for working out siblings are the ones in the starred source of each parent entry that has a page and is active, a parent whose starred source is unknown does not count, the result is a map from the id of the parent to the subtype
+function getActiveRelationParents(personId) {
+	let activeParents = new Map()
+
+	for(let entry of persons[personId]?.relations?.parents ?? []){
+		let variant = getPreferredRelationVariant(entry)
+
+		if(entry.personId == null || entry.personId === personId || !persons[entry.personId] || !variant || variant.subtype == `unknown` || !isActiveLink(`parents`, personId, entry.personId, variant.subtype)){
+			continue
+		}
+
+		activeParents.set(entry.personId, variant.subtype)
+	}
+
+	return activeParents
+}
+
+// The parents of everyone are worked out for a whole pass, and from them who the children of each parent are, the context is built again whenever something changed, because a parent that was worked out from a sibling is a parent that the next step can use
 function buildInferenceContext() {
 	let parentMaps = new Map()
 	let childrenByParent = new Map()
-	let declaredKeys = new Set()
-	let inverseOnlyKeys = new Set()
-	let personIds = Object.keys(persons).map(Number)
 
-	for(let personId of personIds){
-		parentMaps.set(personId, new Map())
-	}
+	for(let id of Object.keys(persons)){
+		let personId = Number(id)
+		let parentMap = getActiveRelationParents(personId)
 
-	for(let childId of personIds){
-		for(let entry of persons[childId].relations?.parents ?? []){
-			if(entry.personId == null || entry.personId === childId || !persons[entry.personId]){
-				continue
-			}
+		parentMaps.set(personId, parentMap)
 
-			declaredKeys.add(`${childId}:${entry.personId}`)
-
-			let subtype = getDirectParentSubtype(entry)
-
-			if(subtype){
-				parentMaps.get(childId).set(entry.personId, subtype)
-			}
-		}
-	}
-
-	for(let parentId of personIds){
-		for(let entry of persons[parentId].relations?.children ?? []){
-			let childId = entry.personId
-
-			if(childId == null || childId === parentId || !persons[childId] || declaredKeys.has(`${childId}:${parentId}`)){
-				continue
-			}
-
-			let subtype = getDirectParentSubtype(entry)
-
-			if(subtype){
-				parentMaps.get(childId).set(parentId, subtype)
-				inverseOnlyKeys.add(`${childId}:${parentId}`)
-			}
-		}
-	}
-
-	for(let [childId, parentMap] of parentMaps){
 		for(let parentId of parentMap.keys()){
 			if(!childrenByParent.has(parentId)){
 				childrenByParent.set(parentId, new Set())
 			}
 
-			childrenByParent.get(parentId).add(childId)
+			childrenByParent.get(parentId).add(personId)
 		}
 	}
 
 	return {
 		parentMaps : parentMaps,
-		childrenByParent : childrenByParent,
-		inverseOnlyKeys : inverseOnlyKeys
+		childrenByParent : childrenByParent
 	}
 }
 
-// The key of the link between a child and a parent as it is written on the page, on the Parents list of the child, or on the Children list of the parent when that is the only side that has it
-function buildParentLinkKey(childId, parentId, subtype, context) {
-	return context.inverseOnlyKeys.has(`${childId}:${parentId}`) ? buildDerivationKey(`children`, parentId, childId, subtype) : buildDerivationKey(`parents`, childId, parentId, subtype)
+// Each of two children having another biological parent of their own, and those being different people, is what makes a shared parent a half sibling link, all four places for a biological parent are then taken and only one of them is the same, the gender of the parents does not matter, a child who has no other biological parent recorded leaves it open whether the two share that parent as well, so the link stays unknown
+function areOtherParentsDistinct(firstParentIds, secondParentIds) {
+	return firstParentIds.some((firstParentId) => secondParentIds.some((secondParentId) => firstParentId != secondParentId))
 }
 
-// Two people who share at least one direct parent are siblings, the kind of link is biological when they share two parents who are biological parents of both, which is what makes them full siblings, and unknown otherwise, because one shared parent can be a half sibling, a step sibling is never worked out and neither is a half sibling, they are only ever written by the user
+// A parent that was worked out from the sibling link between the person and the other one says nothing about that same link, so it is not counted as a shared parent for those two
+function isParentDerivedFromPair(personId, parentId, otherId) {
+	let entry = findRelationEntry(persons[personId], `parents`, parentId)
+	let variant = entry ? getPreferredRelationVariant(entry) : null
+
+	if(!variant?.isAutoInferred){
+		return false
+	}
+
+	return (variant.derivedFrom ?? []).some((key) => {
+		let parsedKey = parseDerivationKey(key)
+
+		return parsedKey?.role == `siblings` && ((parsedKey.ownerId == personId && parsedKey.targetId == otherId) || (parsedKey.ownerId == otherId && parsedKey.targetId == personId))
+	})
+}
+
+// Two people who share two biological parents are full siblings, who share only one are half siblings when each of them has another biological parent of their own and those are different people, and are unknown otherwise, and who share no biological parent but share a parent that is a step or non-biological parent for one of them are step siblings
 function getExpectedSibling(firstId, secondId, context) {
 	let firstParents = context.parentMaps.get(firstId)
 	let secondParents = context.parentMaps.get(secondId)
-	let sharedIds = [...firstParents.keys()].filter((parentId) => secondParents.has(parentId))
+	let sharedIds = [...firstParents.keys()].filter((parentId) => secondParents.has(parentId) && !isParentDerivedFromPair(firstId, parentId, secondId) && !isParentDerivedFromPair(secondId, parentId, firstId))
 
 	if(sharedIds.length == 0){
 		return null
 	}
 
 	let sharedBiologicalIds = sharedIds.filter((parentId) => firstParents.get(parentId) == `biological` && secondParents.get(parentId) == `biological`)
-	let subtype = sharedBiologicalIds.length >= 2 ? `biological` : `unknown`
+	let subtype = `step`
+
+	if(sharedBiologicalIds.length >= 2){
+		subtype = `biological`
+	} else if(sharedBiologicalIds.length == 1){
+		let firstOtherIds = [...firstParents].filter(([parentId, parentSubtype]) => parentSubtype == `biological` && parentId != sharedBiologicalIds[0]).map(([parentId]) => parentId)
+		let secondOtherIds = [...secondParents].filter(([parentId, parentSubtype]) => parentSubtype == `biological` && parentId != sharedBiologicalIds[0]).map(([parentId]) => parentId)
+
+		subtype = areOtherParentsDistinct(firstOtherIds, secondOtherIds) ? `half` : `unknown`
+	}
+
 	let namedParentId = sharedBiologicalIds[0] ?? sharedIds[0]
 
 	return {
 		subtype : subtype,
 		inferenceId : `siblings:${firstId}:${secondId}:${subtype}`,
-		derivedFrom : sharedIds.flatMap((parentId) => [buildParentLinkKey(firstId, parentId, firstParents.get(parentId), context), buildParentLinkKey(secondId, parentId, secondParents.get(parentId), context)]),
+		derivedFrom : sharedIds.flatMap((parentId) => [buildDerivationKey(`parents`, firstId, parentId, firstParents.get(parentId)), buildDerivationKey(`parents`, secondId, parentId, secondParents.get(parentId))]),
 		note : `Shared parent: ${getNameLabel(persons[namedParentId])} (computationally inferred \u2014 verify manually)`
 	}
 }
@@ -724,7 +724,7 @@ function addWantedLink(wantedLinks, targetId, wantedLink) {
 	}
 }
 
-// Who the page wants on the sibling list of a person, everybody who shares a direct parent with them, and nobody else, so the siblings of a sibling are not worked out and neither are the parents of a sibling
+// Who the page wants on the sibling list of a person, first the people who share an active parent with them, then rule A, if two people are both active biological siblings of a third, they are biological siblings of each other
 function getDesiredSiblings(personId, context) {
 	let wantedLinks = new Map()
 
@@ -742,25 +742,153 @@ function getDesiredSiblings(personId, context) {
 		}
 	}
 
+	for(let entry of persons[personId]?.relations?.siblings ?? []){
+		let middleId = entry.personId
+
+		if(middleId == null || !isActiveLink(`siblings`, middleId, personId, `biological`)){
+			continue
+		}
+
+		for(let otherId of getActiveBiologicalIds(`siblings`, middleId)){
+			if(otherId == personId){
+				continue
+			}
+
+			addWantedLink(wantedLinks, otherId, {
+				subtype : `biological`,
+				inferenceId : `siblings:${personId}:${otherId}:biological`,
+				derivedFrom : [buildDerivationKey(`siblings`, middleId, personId, `biological`), buildDerivationKey(`siblings`, middleId, otherId, `biological`)],
+				note : `Both are biological siblings of ${getNameLabel(persons[middleId])} (computationally inferred \u2014 verify manually)`
+			})
+		}
+	}
+
 	return wantedLinks
 }
 
-// Two different people who are both direct parents of the same child are partners, the kind of link is not known because nothing says whether they are married, the link is the same from both sides because the rule is the same for both
+// Rule B, if a person is an active biological sibling of another, who has an active biological parent, that parent is an active biological parent of the person as well
+function getDesiredParents(personId) {
+	let wantedLinks = new Map()
+
+	for(let entry of persons[personId]?.relations?.siblings ?? []){
+		let middleId = entry.personId
+
+		if(middleId == null || !isActiveLink(`siblings`, middleId, personId, `biological`)){
+			continue
+		}
+
+		for(let parentId of getActiveBiologicalIds(`parents`, middleId)){
+			if(parentId == personId){
+				continue
+			}
+
+			addWantedLink(wantedLinks, parentId, {
+				subtype : `biological`,
+				inferenceId : `parents:${personId}:${parentId}:biological`,
+				derivedFrom : [buildDerivationKey(`siblings`, middleId, personId, `biological`), buildDerivationKey(`parents`, middleId, parentId, `biological`)],
+				note : `Biological parent of biological sibling ${getNameLabel(persons[middleId])} (computationally inferred \u2014 verify manually)`
+			})
+		}
+	}
+
+	// Rule D, the partner of an active biological parent of a person is a step parent of that person, a pair who are married or partners count, a pair who have separated or whose kind is not known do not, and neither does a partner who already has an active biological or non-biological link with the person
+	for(let birthParentId of getActiveBiologicalIds(`parents`, personId)){
+		for(let partnerEntry of persons[birthParentId]?.relations?.partners ?? []){
+			let partnerId = partnerEntry.personId
+
+			if(partnerId == null || partnerId == personId || !persons[partnerId] || hasActiveParentalLink(partnerId, personId)){
+				continue
+			}
+
+			let partnerSubtype = getActivePartnerSubtype(partnerId, birthParentId)
+
+			if(!partnerSubtype){
+				continue
+			}
+
+			addWantedLink(wantedLinks, partnerId, {
+				subtype : `step`,
+				inferenceId : `parents:${personId}:${partnerId}:step`,
+				derivedFrom : [buildDerivationKey(`partners`, partnerId, birthParentId, partnerSubtype), buildDerivationKey(`parents`, personId, birthParentId, `biological`)],
+				note : `Partner of biological parent ${getNameLabel(persons[birthParentId])} (computationally inferred \u2014 verify manually)`
+			})
+		}
+	}
+
+	return wantedLinks
+}
+
+// The other side of rule B, a parent has as a child everyone who is an active biological sibling of one of their active biological children
+function getDesiredChildren(personId) {
+	let wantedLinks = new Map()
+
+	for(let entry of persons[personId]?.relations?.children ?? []){
+		let middleId = entry.personId
+
+		if(middleId == null || !isActiveLink(`parents`, middleId, personId, `biological`)){
+			continue
+		}
+
+		for(let siblingId of getActiveBiologicalIds(`siblings`, middleId)){
+			if(siblingId == personId){
+				continue
+			}
+
+			addWantedLink(wantedLinks, siblingId, {
+				subtype : `biological`,
+				inferenceId : `children:${personId}:${siblingId}:biological`,
+				derivedFrom : [buildDerivationKey(`siblings`, middleId, siblingId, `biological`), buildDerivationKey(`parents`, middleId, personId, `biological`)],
+				note : `Biological parent of biological sibling ${getNameLabel(persons[middleId])} (computationally inferred \u2014 verify manually)`
+			})
+		}
+	}
+
+	// The other side of rule D, the active biological children of an active partner are step children of the person, with the same exceptions
+	for(let partnerEntry of persons[personId]?.relations?.partners ?? []){
+		let partnerId = partnerEntry.personId
+		let partnerSubtype = partnerId == null ? null : getActivePartnerSubtype(personId, partnerId)
+
+		if(!partnerSubtype){
+			continue
+		}
+
+		for(let childEntry of persons[partnerId]?.relations?.children ?? []){
+			let childId = childEntry.personId
+
+			if(childId == null || childId == personId || !persons[childId] || !isActiveLink(`parents`, childId, partnerId, `biological`) || hasActiveParentalLink(personId, childId)){
+				continue
+			}
+
+			addWantedLink(wantedLinks, childId, {
+				subtype : `step`,
+				inferenceId : `children:${personId}:${childId}:step`,
+				derivedFrom : [buildDerivationKey(`partners`, personId, partnerId, partnerSubtype), buildDerivationKey(`parents`, childId, partnerId, `biological`)],
+				note : `Partner of biological parent ${getNameLabel(persons[partnerId])} (computationally inferred \u2014 verify manually)`
+			})
+		}
+	}
+
+	return wantedLinks
+}
+
+// Rule C, two different people who are both active biological parents of the same child are partners, the kind of link is not known because nothing says whether they are married, the link is the same from both sides because the rule is the same for both
 function getDesiredPartners(personId, context) {
 	let wantedLinks = new Map()
 
 	for(let childId of context.childrenByParent.get(personId) ?? []){
-		let parentMap = context.parentMaps.get(childId)
+		if(context.parentMaps.get(childId)?.get(personId) != `biological`){
+			continue
+		}
 
-		for(let [otherParentId, otherSubtype] of parentMap){
-			if(otherParentId == personId){
+		for(let [otherParentId, otherSubtype] of context.parentMaps.get(childId)){
+			if(otherParentId == personId || otherSubtype != `biological`){
 				continue
 			}
 
 			addWantedLink(wantedLinks, otherParentId, {
 				subtype : `unknown`,
 				inferenceId : `partners:${personId}:${otherParentId}:unknown`,
-				derivedFrom : [buildParentLinkKey(childId, personId, parentMap.get(personId), context), buildParentLinkKey(childId, otherParentId, otherSubtype, context)],
+				derivedFrom : [buildDerivationKey(`parents`, childId, personId, `biological`), buildDerivationKey(`parents`, childId, otherParentId, `biological`)],
 				note : `Co-parent of ${getNameLabel(persons[childId])} (computationally inferred \u2014 verify manually)`
 			})
 		}
@@ -769,59 +897,21 @@ function getDesiredPartners(personId, context) {
 	return wantedLinks
 }
 
-// What the page worked out in the past and no longer works out is taken away, every inferred source that is not a sibling link that is biological or unknown, or a partner link that is unknown, goes, which is the step parents, step children, half siblings and step siblings of the earlier rules and the parents and children that were worked out from siblings, an entry that is left with nothing is removed, and the typed sources on the Parents and Children lists lose what they carried of those rules, what the user typed is never touched, only the marks the page put on it, the answer is whether anything changed
-function removeObsoleteInferences(person) {
-	let relations = person.relations
-	let hasChanged = false
+// Whether a person already has an active biological or non-biological link with a child, from either side, such a person is a parent in their own right and is never worked out to be a step parent
+function hasActiveParentalLink(parentId, childId) {
+	return [`biological`, `non-biological`].some((subtype) => isActiveLink(`parents`, childId, parentId, subtype) || isActiveLink(`children`, parentId, childId, subtype))
+}
 
-	if(!relations){
-		return false
+// The kind of an active partner link of a person that makes the partner count for step families, which is married or partner, a link that has separated or whose kind is not known gives null, and so does a link that is not active
+function getActivePartnerSubtype(ownerId, partnerId) {
+	let entry = persons[ownerId] ? findRelationEntry(persons[ownerId], `partners`, partnerId) : null
+	let variant = entry ? getPreferredRelationVariant(entry) : null
+
+	if(!variant || ![`married`, `partner`].includes(variant.subtype) || !isActiveLink(`partners`, ownerId, partnerId, variant.subtype)){
+		return null
 	}
 
-	for(let role of relationRoles){
-		let isInferredRole = role == `siblings` || role == `partners`
-
-		for(let entry of [...(relations[role] ?? [])]){
-			let preferredVariant = entry.variants[entry.preferredVariantIndex]
-			let keptVariants = []
-
-			for(let variant of entry.variants){
-				if(variant.isAutoInferred){
-					let isStillWorkedOut = (role == `siblings` && [`biological`, `unknown`].includes(variant.subtype)) || (role == `partners` && variant.subtype == `unknown`)
-
-					if(!isStillWorkedOut){
-						hasChanged = true
-
-						continue
-					}
-				} else if(!isInferredRole && (variant.hasInference === true || variant.inferenceId != null || variant.derivedFrom != null || variant.inferenceNote != null || variant.isQuestioned === true || variant.hasConflict === true)){
-					hasChanged = true
-
-					delete variant.hasInference
-					delete variant.inferenceId
-					delete variant.derivedFrom
-					delete variant.inferenceNote
-					delete variant.isQuestioned
-					delete variant.hasConflict
-				}
-
-				keptVariants.push(variant)
-			}
-
-			if(keptVariants.length == entry.variants.length){
-				continue
-			}
-
-			entry.variants = keptVariants
-			entry.preferredVariantIndex = Math.max(keptVariants.indexOf(preferredVariant), 0)
-
-			if(keptVariants.length == 0){
-				relations[role] = relations[role].filter((listEntry) => listEntry !== entry)
-			}
-		}
-	}
-
-	return hasChanged
+	return variant.subtype
 }
 
 // The kinds of link wanted for one person, a definitive kind, which is biological, half, step or non-biological, wins over unknown, so an unknown one is never wanted next to a definitive one, and a person with nothing wanted gets an empty map
@@ -856,25 +946,10 @@ function reconcileRoleList(person, role, wantedLinks) {
 		}
 
 		let wantedBySubtype = getDefinitiveWantedLinks(wantedLinks.get(entry.personId))
-		let manualPreferredVariant = entry.variants[entry.preferredVariantIndex] && !entry.variants[entry.preferredVariantIndex].isAutoInferred ? entry.variants[entry.preferredVariantIndex] : null
-		let manualAnchorVariant = manualPreferredVariant ?? [...manualCarriers.values()][0] ?? null
-
-		// A sibling that the user wrote as a half, a step or a non-biological sibling is the word of the user, nothing is worked out for them and nothing is questioned or flagged
-		if(role == `siblings` && manualAnchorVariant && manualOnlySiblingSubtypes.includes(manualAnchorVariant.subtype)){
-			wantedBySubtype = new Map()
-		}
-
-		// A link that the user typed with a kind that is not unknown is the link, what the page worked out with the kind unknown is not added next to it as a second source, it is put on the typed source instead, when that is a link that can be a direct one, which is any partner link and a biological or unknown sibling link
-		let hasManualDefinitive = (role == `partners` || role == `siblings`) && entry.variants.some((variant) => !variant.isAutoInferred && variant.subtype != `unknown`)
-		let unknownWanted = wantedBySubtype.get(`unknown`) ?? null
-		let carrierVariant = null
+		let hasManualDefinitive = role == `partners` && entry.variants.some((variant) => !variant.isAutoInferred && variant.subtype != `unknown`)
 
 		if(hasManualDefinitive){
 			wantedBySubtype.delete(`unknown`)
-
-			if(unknownWanted){
-				carrierVariant = [manualPreferredVariant, ...manualCarriers.values()].find((variant) => variant && manualCarriers.get(variant.subtype) === variant && (role == `partners` || [`biological`, `unknown`].includes(variant.subtype))) ?? null
-			}
 		}
 
 		let knownWantedSubtypes = [...wantedBySubtype.keys()].filter((subtype) => subtype != `unknown`)
@@ -885,7 +960,7 @@ function reconcileRoleList(person, role, wantedLinks) {
 
 		for(let variant of entry.variants){
 			if(!variant.isAutoInferred){
-				let isConflicting = role != `siblings` && variant.subtype != `unknown` && knownWantedSubtypes.length > 0 && !knownWantedSubtypes.includes(variant.subtype)
+				let isConflicting = variant.subtype != `unknown` && knownWantedSubtypes.length > 0 && !knownWantedSubtypes.includes(variant.subtype)
 
 				if(isConflicting != Boolean(variant.hasConflict)){
 					hasChanged = true
@@ -897,7 +972,7 @@ function reconcileRoleList(person, role, wantedLinks) {
 					}
 				}
 
-				let wantedForVariant = wantedBySubtype.get(variant.subtype) ?? (variant === carrierVariant ? unknownWanted : undefined)
+				let wantedForVariant = wantedBySubtype.get(variant.subtype)
 
 				if(wantedForVariant && manualCarriers.get(variant.subtype) === variant){
 					if(variant.isConfirmed !== true && (variant.hasInference !== true || variant.isQuestioned || variant.inferenceId != wantedForVariant.inferenceId || variant.inferenceNote != wantedForVariant.note || JSON.stringify(variant.derivedFrom) != JSON.stringify(wantedForVariant.derivedFrom))){
@@ -1040,7 +1115,7 @@ function reconcileRoleList(person, role, wantedLinks) {
 	return hasChanged
 }
 
-// The sibling list and the partner list of a person are brought in line with their direct parents, what the page worked out in the past and no longer works out is taken away first, the Parents list and the Children list are never worked out, they are only what the user wrote
+// All three lists of a person are brought in line with their parents and their siblings, the parents and the children are only ever worked out from biological siblings
 function reconcileRelations(personId, context) {
 	let person = persons[personId]
 
@@ -1048,13 +1123,15 @@ function reconcileRelations(personId, context) {
 		return false
 	}
 
-	let hasChanged = removeObsoleteInferences(person)
 	let wantedByRole = {
+		parents : getDesiredParents(personId),
 		siblings : getDesiredSiblings(personId, context),
-		partners : getDesiredPartners(personId, context)
+		partners : getDesiredPartners(personId, context),
+		children : getDesiredChildren(personId)
 	}
+	let hasChanged = false
 
-	for(let role of [`siblings`, `partners`]){
+	for(let role of relationRoles){
 		if(reconcileRoleList(person, role, wantedByRole[role])){
 			hasChanged = true
 		}
@@ -1065,7 +1142,7 @@ function reconcileRelations(personId, context) {
 	return hasChanged
 }
 
-// Whoever can be affected when the relations of a person change, everyone they are linked to, the people they share a parent with, who have them as a sibling, and for each child of theirs the other parents of that child, who have them as a partner
+// Whoever can be affected when the relations of a person change, everyone they are linked to, the people they share a parent with, and for each of their siblings that sibling's own siblings and parents, because rule A reaches the siblings of siblings and rule B reaches the parents of siblings
 function getRelationNeighbours(personId, context) {
 	let neighbourIds = new Set()
 
@@ -1083,11 +1160,49 @@ function getRelationNeighbours(personId, context) {
 		}
 	}
 
+	for(let entry of persons[personId]?.relations?.siblings ?? []){
+		for(let siblingEntry of persons[entry.personId]?.relations?.siblings ?? []){
+			if(siblingEntry.personId != null){
+				neighbourIds.add(siblingEntry.personId)
+			}
+		}
+
+		for(let parentEntry of persons[entry.personId]?.relations?.parents ?? []){
+			if(parentEntry.personId != null){
+				neighbourIds.add(parentEntry.personId)
+			}
+		}
+	}
+
+	for(let entry of persons[personId]?.relations?.partners ?? []){
+		for(let childEntry of persons[entry.personId]?.relations?.children ?? []){
+			if(childEntry.personId != null){
+				neighbourIds.add(childEntry.personId)
+			}
+		}
+
+		for(let parentEntry of persons[entry.personId]?.relations?.parents ?? []){
+			if(parentEntry.personId != null){
+				neighbourIds.add(parentEntry.personId)
+			}
+		}
+	}
+
+	for(let entry of persons[personId]?.relations?.parents ?? []){
+		for(let partnerEntry of persons[entry.personId]?.relations?.partners ?? []){
+			if(partnerEntry.personId != null){
+				neighbourIds.add(partnerEntry.personId)
+			}
+		}
+	}
+
 	for(let childId of context.childrenByParent.get(personId) ?? []){
 		neighbourIds.add(childId)
 
-		for(let otherParentId of context.parentMaps.get(childId)?.keys() ?? []){
-			neighbourIds.add(otherParentId)
+		for(let childParentId of context.parentMaps.get(childId)?.keys() ?? []){
+			for(let siblingId of context.childrenByParent.get(childParentId) ?? []){
+				neighbourIds.add(siblingId)
+			}
 		}
 	}
 
