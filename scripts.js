@@ -1279,13 +1279,13 @@ function scanDatabaseAudit() {
 	].sort((firstItem, secondItem) => getAuditCategoryIndex(firstItem) - getAuditCategoryIndex(secondItem) || getNameLabel(persons[firstItem.personId]).localeCompare(getNameLabel(persons[secondItem.personId])) || firstItem.personId - secondItem.personId)
 }
 
-// One row, the badge is tinted by the starred gender like in the directory, the tag is the category, and clicking the row opens the person
+// One row of the audit
 function buildAuditRowHtml(item, index) {
 	let person = persons[item.personId]
 	let genderValue = getPreferredGender(person)?.value ?? `unknown`
 	let categoryLabel = auditCategories[getAuditCategoryIndex(item)].label
 
-	return `<div class="row" onclick="openAuditItem(${index})"><span class="badge ${escapeHtml(genderValue)}"></span><span class="info"><span class="top"><span class="name">${escapeHtml(getNameLabel(person))}</span><span class="tag">${escapeHtml(categoryLabel)}</span></span><span class="issue">${escapeHtml(item.description)}</span></span></div>`
+	return `<div class="row" onclick="openAuditItem(${index})"><span class="badge ${escapeHtml(genderValue)}"></span><span class="info"><span class="top"><span class="name">${escapeHtml(getNameLabel(person))}${buildPersonCueHtml(person)}</span><span class="tag">${escapeHtml(categoryLabel)}</span></span><span class="issue">${escapeHtml(item.description)}</span></span></div>`
 }
 
 // The filter pills show how many items each category has, the list shows the items of the chosen one
@@ -1541,21 +1541,9 @@ function getLinkLabel(url) {
 	}
 }
 
-// The optional note and links go on a second line of an entry, the note first and then every link, a link is only clickable when it is a web address, and clicking it must not also select the entry, every kind of entry draws its second line here
+// The second line of an entry holds the source and nothing else, a mention is a link to the person and a web address is a link to the site, all of it escaped like the note of a person
 function buildVariantExtraHtml(variant) {
-	let extraParts = []
-
-	if(variant.note){
-		extraParts.push(escapeHtml(variant.note))
-	}
-
-	for(let link of variant.links ?? []){
-		extraParts.push(isWebAddress(link)
-			? `<a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${escapeHtml(getLinkLabel(link))}</a>`
-			: escapeHtml(link))
-	}
-
-	return extraParts.length > 0 ? `<span class="extra">${extraParts.join(` \u00b7 `)}</span>` : ``
+	return variant.note ? `<span class="extra">${buildNoteHtml(variant.note)}</span>` : ``
 }
 
 // The links of a source are a list of texts that are not empty, a source saved by an older version has a single link, which becomes a list of one, and anything else is dropped
@@ -3140,7 +3128,7 @@ function applyImport(data) {
 	viewPerson()
 }
 
-// Dates and names saved in their old forms are turned into lists, a single link of an older version becomes a list of links and the source orders that are not used any more are dropped, the profile picture ids and crops of the time when the page had pictures are dropped, and so are the pictures themselves, which were kept in localStorage and in an IndexedDB database, relations are made safe and the list of plain text relatives is built, and the person on screen before the refresh is shown again, the directory of all people is shown when the history is empty, this is a function because relations.js is read after this file and calls it when it is ready, the first drawing of a person needs the relations
+// Dates and names saved in their old forms are turned into lists, a single link of an older version becomes a list of links and the source orders that are not used any more are dropped, the profile picture ids and crops of the time when the page had pictures are dropped, and so are the pictures themselves, which were kept in localStorage and in an IndexedDB database, relations are made safe and the list of plain text relatives is built, and the person on screen before the refresh is shown again, the directory of all people is shown when the history is empty, this is a function because the last lines of relations.js call it when every file has been read, the first drawing of a person needs the relations
 function startApp() {
 	Object.values(persons).forEach(migrateDates)
 	Object.values(persons).forEach(migrateNames)
@@ -3157,4 +3145,2781 @@ function startApp() {
 	updateExportNote()
 	setInterval(updateExportNote, 60000)?.unref?.()
 	document.getElementById(`search`).addEventListener(`blur`, closeSearch)
+}
+
+// Tags, a general note and links on a person, this part comes before the parts that wrap it, because the first drawing of the remembered person already needs the tags, the person is { tags : [`Veteran`], note : `...`, links : [`https://...`] }, none of the three is there when it is empty, the tint of every tag is remembered in tagPalette, so one tag looks the same on every person and in every place it is shown
+
+// How long a tag may be, longer text is cut off
+let maxTagLength = 40
+let tagPaletteStorageKey = `tagPalette`
+
+// The palette is { tagKey : { label, hue } }, the key is the tag in lower case so Veteran and veteran are one tag, the label is the way the tag was first written and is the way every person shows it, and the hue is the only thing that is random, the background, the border and the dark text are all worked out from it, so every tint is soft and readable, the palette is saved in the browser and goes along in the export file
+let tagPalette = loadTagPalette()
+
+// The tag key that the directory is filtered on, null shows everybody, and the key that the next opening of the directory starts with, which is only set by a tag pill on a profile, so the toolbar button always opens the whole directory
+let activeDirectoryTagKey = null
+let pendingDirectoryTagKey = null
+
+// The person that the edit dialog is about, the tags that are in it right now, and the autocomplete list that is shown under the tag box with the row the arrow keys are on, minus one while none is
+let personDetailsPersonId = null
+let personDetailsDraftTags = []
+let personDetailsSuggestionLabels = []
+let personDetailsSuggestionIndex = -1
+
+// A tag is typed as #Veteran or Veteran, the hashtag, commas and extra spaces are not part of it
+function cleanTagText(text) {
+	return `${text ?? ``}`
+		.replace(/^[#\s]+/, ``)
+		.replace(/[,\u0000-\u001f]/g, ` `)
+		.replace(/\s+/g, ` `)
+		.trim()
+		.slice(0, maxTagLength)
+		.trim()
+}
+
+function normalizeTagKey(text) {
+	return cleanTagText(text).toLowerCase()
+}
+
+// The palette is made of plain objects, so a tag called constructor or __proto__ must not find or set anything on the object itself, every read and write goes through these two
+function getTagPaletteEntry(tagKey) {
+	return Object.hasOwn(tagPalette, tagKey) ? Object.getOwnPropertyDescriptor(tagPalette, tagKey).value : null
+}
+
+function setTagPaletteEntry(tagKey, tagEntry) {
+	Object.defineProperty(tagPalette, tagKey, {
+		value : tagEntry,
+		enumerable : true,
+		writable : true,
+		configurable : true
+	})
+}
+
+// Anything that is read from the browser or from a file is made safe first, an entry with no usable hue is dropped, so the tag gets a new one the next time it is used, and a label that is not the key written another way is replaced by the key as it was written
+function sanitizeTagPalette(rawPalette) {
+	let cleanedPalette = {}
+
+	if(!isPlainObject(rawPalette)){
+		return cleanedPalette
+	}
+
+	for(let [rawKey, rawEntry] of Object.entries(rawPalette)){
+		let tagKey = normalizeTagKey(rawKey)
+		let hue = Number(rawEntry?.hue)
+
+		if(tagKey == `` || rawEntry?.hue === null || !Number.isFinite(hue)){
+			continue
+		}
+
+		let labelText = typeof rawEntry.label == `string` && normalizeTagKey(rawEntry.label) == tagKey ? cleanTagText(rawEntry.label) : cleanTagText(rawKey)
+
+		Object.defineProperty(cleanedPalette, tagKey, {
+			value : {
+				label : labelText,
+				hue : ((Math.round(hue) % 360) + 360) % 360
+			},
+			enumerable : true,
+			writable : true,
+			configurable : true
+		})
+	}
+
+	return cleanedPalette
+}
+
+function loadTagPalette() {
+	try {
+		return sanitizeTagPalette(JSON.parse(localStorage.getItem(tagPaletteStorageKey)))
+	} catch {
+		return {}
+	}
+}
+
+// A full browser must not stop a tag from being used, the tint is then only kept until the page is closed
+function saveTagPalette() {
+	try {
+		localStorage.setItem(tagPaletteStorageKey, JSON.stringify(tagPalette))
+	} catch {
+		// nothing to do, the palette is still in memory
+	}
+}
+
+// A new tag gets a random hue, but of a few random tries the one that is furthest from the hues already used is taken, so two tags that are made after each other do not end up looking alike
+function pickNewTagHue() {
+	let usedHues = Object.values(tagPalette).map((tagEntry) => tagEntry.hue)
+	let bestHue = Math.floor(Math.random() * 360)
+	let bestDistance = -1
+
+	for(let attempt = 0; attempt < 16; attempt++){
+		let candidateHue = Math.floor(Math.random() * 360)
+		let nearestDistance = usedHues.length == 0 ? 360 : Math.min(...usedHues.map((usedHue) => Math.min(Math.abs(usedHue - candidateHue), 360 - Math.abs(usedHue - candidateHue))))
+
+		if(nearestDistance > bestDistance){
+			bestDistance = nearestDistance
+			bestHue = candidateHue
+		}
+	}
+
+	return bestHue
+}
+
+// Answers the palette entry of a tag and makes it first when the tag has none, which is the moment a brand-new tag gets its tint, a tag with nothing in it has no entry
+function resolveTagEntry(tagText) {
+	let cleanedText = cleanTagText(tagText)
+
+	if(cleanedText == ``){
+		return null
+	}
+
+	let tagKey = cleanedText.toLowerCase()
+
+	if(!getTagPaletteEntry(tagKey)){
+		setTagPaletteEntry(tagKey, {
+			label : cleanedText,
+			hue : pickNewTagHue()
+		})
+
+		saveTagPalette()
+	}
+
+	return getTagPaletteEntry(tagKey)
+}
+
+// The tint as three colours that the stylesheet reads, a soft background, a border a little deeper, and nearly black text of the same hue, which stays readable on every hue
+function buildTagStyleAttribute(tagEntry) {
+	return `style="--tagBackground: hsl(${tagEntry.hue}, 75%, 90%); --tagBorder: hsl(${tagEntry.hue}, 45%, 72%); --tagText: hsl(${tagEntry.hue}, 45%, 18%)"`
+}
+
+// One pill, options are prefix (the hashtag of search results), clickHandler (the text of an onclick that can read this.dataset.tagKey), extraHtml (a count or a remove cross) and isSelected
+function buildTagPillHtml(tagText, options = {}) {
+	let tagEntry = resolveTagEntry(tagText)
+
+	if(!tagEntry){
+		return ``
+	}
+
+	let tagKey = normalizeTagKey(tagEntry.label)
+	let clickAttribute = options.clickHandler ? ` onclick="${options.clickHandler}"` : ``
+
+	return `<span class="tagPill${options.clickHandler ? ` clickable` : ``}${options.isSelected ? ` selected` : ``}" data-tag-key="${escapeHtml(tagKey)}" ${buildTagStyleAttribute(tagEntry)}${clickAttribute}>${options.prefix ?? ``}${escapeHtml(tagEntry.label)}${options.extraHtml ?? ``}</span>`
+}
+
+function personHasTag(person, tagKey) {
+	return (person.tags ?? []).some((tagText) => normalizeTagKey(tagText) == tagKey)
+}
+
+// Every tag that is on at least one person with the number of people that have it, in alphabetical order, this is what the directory bar and the autocomplete list are made from
+function getTagUsage() {
+	let usage = new Map()
+
+	for(let person of Object.values(persons)){
+		for(let tagText of person.tags ?? []){
+			let tagEntry = resolveTagEntry(tagText)
+
+			if(!tagEntry){
+				continue
+			}
+
+			let tagKey = normalizeTagKey(tagEntry.label)
+
+			if(!usage.has(tagKey)){
+				usage.set(tagKey, {
+					tagKey : tagKey,
+					label : tagEntry.label,
+					count : 0
+				})
+			}
+
+			usage.get(tagKey).count += 1
+		}
+	}
+
+	return [...usage.values()].sort((firstUsage, secondUsage) => firstUsage.label.localeCompare(secondUsage.label))
+}
+
+// Makes the three new fields of a person safe, tags are cleaned, shown with the label of the palette so Veteran and veteran become one tag, and never listed twice, the note is trimmed, the links are a list of texts that are not empty, and a field with nothing in it is not kept, so a person who has none of them is saved exactly as before
+function sanitizeTags(person) {
+	let cleanedTags = []
+	let seenKeys = new Set()
+
+	for(let tagText of Array.isArray(person.tags) ? person.tags : []){
+		let tagEntry = typeof tagText == `string` ? resolveTagEntry(tagText) : null
+
+		if(!tagEntry || seenKeys.has(normalizeTagKey(tagEntry.label))){
+			continue
+		}
+
+		seenKeys.add(normalizeTagKey(tagEntry.label))
+		cleanedTags.push(tagEntry.label)
+	}
+
+	if(cleanedTags.length > 0){
+		person.tags = cleanedTags
+	} else {
+		delete person.tags
+	}
+
+	migrateLegacyLinksToSources(person)
+
+	let noteText = typeof person.note == `string` ? person.note.replace(/\r\n/g, `\n`).trim() : ``
+
+	if(noteText != ``){
+		person.note = noteText
+	} else {
+		delete person.note
+	}
+}
+
+// A note or a source is one text now, the separate links of an older version are put at the end of that text, each as a source of its own, an address that is already in the text is not added twice, the links list of the person is removed, and the links of the relations, places and events become an empty list again because other code of the page expects the list to be there, this is done on every load and import so nothing that was saved is ever lost
+function appendLegacyLinks(noteText, links) {
+	let existingText = typeof noteText == `string` ? noteText : ``
+	let missingLinks = sanitizeLinks({
+		links : links
+	}).filter((link) => !existingText.includes(link))
+
+	return [existingText.trim(), ...missingLinks].filter((textPart) => textPart != ``).join(`\n---\n`)
+}
+
+// True from the moment any record had links that were moved, so the start and the import know that the migrated data has to be saved
+let didMigrateLegacyLinks = false
+
+function migrateLegacyLinksToSources(person) {
+	if(Object.hasOwn(person, `links`) || Object.hasOwn(person, `link`)){
+		person.note = appendLegacyLinks(person.note, Array.isArray(person.links) ? person.links : [person.link])
+		didMigrateLegacyLinks = true
+	}
+
+	delete person.links
+	delete person.link
+
+	moveLegacyLinksInNode(person)
+
+	delete person.links
+}
+
+// Everything that a person holds is walked, the names, the births, the deaths, the gender, the relations, the places and the life events, whatever list or object they are kept in, every record with links gets them at the end of its note, and its links list is an empty list again, because the code of the page expects the list to be there
+function moveLegacyLinksInNode(node) {
+	if(Array.isArray(node)){
+		node.forEach(moveLegacyLinksInNode)
+
+		return
+	}
+
+	if(!isPlainObject(node)){
+		return
+	}
+
+	if(Array.isArray(node.links) || typeof node.link == `string`){
+		let legacyLinks = Array.isArray(node.links) && node.links.length > 0 ? node.links : typeof node.link == `string` ? [node.link] : []
+		let mergedNote = appendLegacyLinks(node.note, legacyLinks)
+
+		if(legacyLinks.length > 0){
+			didMigrateLegacyLinks = true
+		}
+
+		if(mergedNote != ``){
+			node.note = mergedNote
+		}
+
+		node.links = []
+
+		delete node.link
+	}
+
+	Object.values(node).forEach(moveLegacyLinksInNode)
+}
+
+// The tints of a file are taken over before its people are cleaned, so a tag that the file has a tint for keeps it, and a tag that it has none for gets a random one when the people are cleaned
+function mergeImportedTagPalette(rawPalette) {
+	for(let [tagKey, tagEntry] of Object.entries(sanitizeTagPalette(rawPalette))){
+		setTagPaletteEntry(tagKey, tagEntry)
+	}
+
+	saveTagPalette()
+}
+
+// The export file gets the palette next to the people, an older file has none, and the import below copes with that
+let originalBuildExportData = buildExportData
+
+buildExportData = () => ({
+	...originalBuildExportData(),
+	tagPalette : tagPalette
+})
+
+// An import takes the tints first and then cleans the tags of every person
+let originalApplyImport = applyImport
+
+applyImport = (data) => {
+	mergeImportedTagPalette(data.tagPalette)
+
+	Object.values(data.persons).forEach(sanitizeTags)
+
+	originalApplyImport(data)
+
+	moveLegacyLinksAfterLoad()
+}
+
+// The people of the browser are cleaned before the first drawing, before the saved copy is remembered, so cleaning never counts as a change
+let originalStartApp = startApp
+
+startApp = () => {
+	didMigrateLegacyLinks = false
+
+	Object.values(persons).forEach(sanitizeTags)
+
+	if(didMigrateLegacyLinks){
+		saveData()
+	}
+
+	originalStartApp()
+
+	moveLegacyLinksAfterLoad()
+}
+
+// The cleaning of the page can rebuild a relation, a place or an event, so the links are moved a second time when the page is ready, and when that finds any, the result is saved and the person on screen is drawn again
+function moveLegacyLinksAfterLoad() {
+	didMigrateLegacyLinks = false
+
+	Object.values(persons).forEach(sanitizeTags)
+
+	if(didMigrateLegacyLinks){
+		saveData()
+		viewPerson()
+	}
+}
+
+// The header island gets the tags, the note and the links to the right of the name, the tags are pills with no hashtag and clicking one opens the directory filtered on it, a note that is longer than four lines is cut with a Show more, the edit action is the way into the edit dialog
+let originalViewPerson = viewPerson
+
+viewPerson = (...viewArguments) => {
+	originalViewPerson(...viewArguments)
+
+	renderPersonAbout()
+}
+
+function buildPersonAboutLinkHtml(link) {
+	return isWebAddress(link)
+		? `<a class="sourceLink" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${escapeHtml(getLinkLabel(link))}</a>`
+		: `<span>${escapeHtml(link)}</span>`
+}
+
+function renderPersonAbout() {
+	let aboutElement = document.getElementById(`headerAbout`)
+	let person = persons[activeHistory.at(-1)]
+
+	if(!person || isDirectoryOpen()){
+		aboutElement.innerHTML = ``
+
+		return
+	}
+
+	let tagsHtml = (person.tags ?? [])
+		.map((tagText) => buildTagPillHtml(tagText, {
+			clickHandler : `openDirectoryForTag(this.dataset.tagKey)`
+		}))
+		.join(``)
+	let hasContent = tagsHtml != `` || Boolean(person.note)
+	let noteHtml = person.note ? `<div class="note collapsed">${buildNoteHtml(person.note)}</div><span class="noteToggle" onclick="togglePersonNote(this)" hidden>Show more</span>` : ``
+
+	aboutElement.classList.toggle(`blank`, !hasContent)
+
+	aboutElement.innerHTML = `<div class="top"><div class="tags">${tagsHtml}</div><span class="aboutEdit" onclick="openPersonDetails()">${hasContent ? `edit` : `+ Tags &amp; note`}</span></div>${noteHtml}`
+
+	let noteElement = aboutElement.querySelector(`.note`)
+	let toggleElement = aboutElement.querySelector(`.noteToggle`)
+
+	if(noteElement && toggleElement){
+		toggleElement.hidden = noteElement.scrollHeight <= noteElement.clientHeight + 1
+	}
+}
+
+function togglePersonNote(toggleElement) {
+	let isCollapsed = toggleElement.previousElementSibling.classList.toggle(`collapsed`)
+
+	toggleElement.textContent = isCollapsed ? `Show more` : `Show less`
+}
+
+// A tag pill on a profile opens the directory with that tag already chosen, any other way of opening the directory shows everybody
+let originalOpenDirectory = openDirectory
+
+openDirectory = () => {
+	activeDirectoryTagKey = pendingDirectoryTagKey
+	pendingDirectoryTagKey = null
+
+	originalOpenDirectory()
+}
+
+function openDirectoryForTag(tagKey) {
+	pendingDirectoryTagKey = tagKey
+
+	openDirectory()
+}
+
+// Only the people with the chosen tag are kept in the groups, the cross-references under a birth name are kept for the same people, and a group that is left with nobody is dropped
+let originalGetDirectoryGroups = getDirectoryGroups
+
+getDirectoryGroups = () => {
+	let groups = originalGetDirectoryGroups()
+
+	if(activeDirectoryTagKey === null){
+		return groups
+	}
+
+	return groups
+		.map((group) => ({
+			...group,
+			entries : group.entries.filter((entry) => personHasTag(entry.person, activeDirectoryTagKey))
+		}))
+		.filter((group) => group.entries.length > 0)
+}
+
+// The bar of every tag that is in use sits under the header of the directory, with the number of people for each, choosing the tag that is already chosen clears the filter again, and so does the clear button, a tag that nobody has any more can not stay chosen
+function buildDirectoryTagBarHtml(tagUsage) {
+	let pillsHtml = tagUsage
+		.map((usage) => buildTagPillHtml(usage.label, {
+			clickHandler : `toggleDirectoryTag(this.dataset.tagKey)`,
+			extraHtml : `<span class="count">${usage.count}</span>`,
+			isSelected : usage.tagKey == activeDirectoryTagKey
+		}))
+		.join(``)
+	let clearHtml = activeDirectoryTagKey === null ? `` : `<span class="clearTag" onclick="toggleDirectoryTag(null)">Clear filter \u00d7</span>`
+
+	return `<div class="tagBar${activeDirectoryTagKey === null ? `` : ` filtering`}">${pillsHtml}${clearHtml}</div>`
+}
+
+let originalRenderDirectory = renderDirectory
+
+renderDirectory = () => {
+	let tagUsage = getTagUsage()
+
+	if(activeDirectoryTagKey !== null && !tagUsage.some((usage) => usage.tagKey == activeDirectoryTagKey)){
+		activeDirectoryTagKey = null
+	}
+
+	originalRenderDirectory()
+
+	let headerElement = document.querySelector(`#directory > .header`)
+
+	if(headerElement && tagUsage.length > 0){
+		headerElement.insertAdjacentHTML(`afterend`, buildDirectoryTagBarHtml(tagUsage))
+	}
+}
+
+function toggleDirectoryTag(tagKey) {
+	activeDirectoryTagKey = tagKey === null || tagKey === activeDirectoryTagKey ? null : tagKey
+
+	clearDirectoryFocus()
+	renderDirectory()
+}
+
+// The search box is read by the main search only, the relations dialogs ask for matches with their own words and keep the old behaviour, a word matches when it is in the name, in a tag or in the note, a word with a hashtag in front is only looked for in the tags, and a hashtag alone matches every person that has a tag
+let originalFindPersonMatches = findPersonMatches
+let originalBuildSearchResultHtml = buildSearchResultHtml
+
+function isMainSearchQuery(terms) {
+	return splitSearchTerms(document.getElementById(`search`).value).join(` `) == terms.join(` `)
+}
+
+findPersonMatches = (terms) => {
+	if(!isMainSearchQuery(terms)){
+		return originalFindPersonMatches(terms)
+	}
+
+	let tagTerms = terms.map((term) => term.replace(/^#+/, ``)).filter((tagTerm) => tagTerm != ``)
+	let isAllTagsQuery = terms.some((term) => /^#+$/.test(term))
+	let matches = []
+
+	for(let [id, person] of Object.entries(persons)){
+		let preferredName = getPreferredName(person)
+		let tagTexts = (person.tags ?? []).map((tagText) => tagText.toLowerCase())
+		let noteText = getNotePlainText(person.note ?? ``).toLowerCase()
+		let isTermMatching = (term, nameText) => {
+			let tagTerm = term.replace(/^#+/, ``)
+			let isTagMatching = tagTerm == `` ? tagTexts.length > 0 : tagTexts.some((tagText) => tagText.includes(tagTerm))
+
+			if(term.startsWith(`#`)){
+				return isTagMatching
+			}
+
+			return nameText.includes(term) || isTagMatching || noteText.includes(term)
+		}
+		let matchedName = [preferredName, ...(person.names?.variants ?? [])].find((name) => {
+			let nameText = formatNameSearchText(name).toLowerCase()
+
+			return terms.every((term) => isTermMatching(term, nameText))
+		})
+
+		if(!matchedName){
+			continue
+		}
+
+		matches.push({
+			id : id,
+			text : formatNameTextWithBirth(matchedName),
+			isPreferred : matchedName === preferredName,
+			label : getNameLabel(person),
+			matchedTags : isAllTagsQuery ? [...(person.tags ?? [])] : (person.tags ?? []).filter((tagText) => tagTerms.some((tagTerm) => tagText.toLowerCase().includes(tagTerm)))
+		})
+	}
+
+	return matches.sort((firstMatch, secondMatch) => firstMatch.text.localeCompare(secondMatch.text))
+}
+
+// The tags that matched are on the right of the row as pills with a hashtag, a row with no matching tag is drawn exactly as before
+buildSearchResultHtml = (match, terms) => {
+	let resultHtml = originalBuildSearchResultHtml(match, terms)
+
+	if(!match.matchedTags || match.matchedTags.length == 0){
+		return resultHtml
+	}
+
+	let tagsHtml = match.matchedTags
+		.map((tagText) => buildTagPillHtml(tagText, {
+			prefix : `#`
+		}))
+		.join(``)
+
+	return resultHtml
+		.replace(`class="result"`, `class="result hasTags"`)
+		.replace(/<\/div>$/, `<div class="tags">${tagsHtml}</div></div>`)
+}
+
+// The edit dialog holds the tags, the note and the links of the person on screen, it is opened by the edit action of the header, nothing is changed until Save is pressed
+function openPersonDetails() {
+	let personId = activeHistory.at(-1)
+	let person = persons[personId]
+
+	if(!person){
+		return
+	}
+
+	personDetailsPersonId = personId
+	personDetailsDraftTags = [...(person.tags ?? [])]
+	personDetailsSuggestionIndex = -1
+
+	document.getElementById(`personDetailsTitle`).textContent = `Edit ${getNameLabel(person)}`
+	document.getElementById(`personNote`).value = person.note ?? ``
+	document.getElementById(`personTagInput`).value = ``
+
+	renderPersonTagPills()
+
+	document.getElementById(`personTagSuggestions`).innerHTML = ``
+	document.getElementById(`personDetailsDialog`).showModal()
+}
+
+function closePersonDetails() {
+	document.getElementById(`personDetailsDialog`).close()
+}
+
+function renderPersonTagPills() {
+	document.getElementById(`personTagPills`).innerHTML = personDetailsDraftTags
+		.map((tagText, index) => buildTagPillHtml(tagText, {
+			extraHtml : `<span class="remove" title="Remove" onclick="removePersonDraftTag(${index})">\u00d7</span>`
+		}))
+		.join(``)
+}
+
+// Tags that are already on the person are not offered, the ones that start with what is typed come first, and then the ones that more people have, the last row adds exactly what was typed, which is a new tag when nobody has it yet
+function getTagSuggestions(queryText) {
+	let queryKey = cleanTagText(queryText).toLowerCase()
+	let draftKeys = new Set(personDetailsDraftTags.map(normalizeTagKey))
+
+	return getTagUsage()
+		.filter((usage) => !draftKeys.has(usage.tagKey) && usage.tagKey.includes(queryKey))
+		.sort((firstUsage, secondUsage) => (secondUsage.tagKey.startsWith(queryKey) - firstUsage.tagKey.startsWith(queryKey)) || secondUsage.count - firstUsage.count || firstUsage.label.localeCompare(secondUsage.label))
+		.slice(0, 8)
+}
+
+function renderPersonTagSuggestions() {
+	let suggestionsElement = document.getElementById(`personTagSuggestions`)
+	let queryText = cleanTagText(document.getElementById(`personTagInput`).value)
+	let queryKey = queryText.toLowerCase()
+	let suggestions = getTagSuggestions(queryText)
+	let draftKeys = new Set(personDetailsDraftTags.map(normalizeTagKey))
+	let hasCreateRow = queryText != `` && !draftKeys.has(queryKey) && !suggestions.some((usage) => usage.tagKey == queryKey)
+
+	personDetailsSuggestionLabels = suggestions.map((usage) => usage.label)
+	personDetailsSuggestionIndex = Math.min(personDetailsSuggestionIndex, personDetailsSuggestionLabels.length - 1)
+
+	let suggestionsHtml = suggestions
+		.map((usage, index) => `<div class="suggestion${index == personDetailsSuggestionIndex ? ` selected` : ``}" data-tag-label="${escapeHtml(usage.label)}" onclick="choosePersonTagSuggestion(this.dataset.tagLabel)">${buildTagPillHtml(usage.label)}<span class="count">${describeCount(usage.count, `person`, `people`)}</span></div>`)
+		.join(``)
+	let createHtml = hasCreateRow ? `<div class="suggestion create" data-tag-label="${escapeHtml(queryText)}" onclick="choosePersonTagSuggestion(this.dataset.tagLabel)"><span class="createText">Add \u201c${escapeHtml(queryText)}\u201d</span></div>` : ``
+
+	suggestionsElement.innerHTML = `${suggestionsHtml}${createHtml}`
+}
+
+// Adds a tag to the list of the dialog, a tag that is already there is not added again, and a tag that nobody has used gets its tint here, which is the moment it is made
+function addPersonDraftTag(tagText) {
+	let tagEntry = resolveTagEntry(tagText)
+
+	if(!tagEntry){
+		return
+	}
+
+	if(!personDetailsDraftTags.some((draftTag) => normalizeTagKey(draftTag) == normalizeTagKey(tagEntry.label))){
+		personDetailsDraftTags.push(tagEntry.label)
+	}
+}
+
+function removePersonDraftTag(index) {
+	personDetailsDraftTags.splice(index, 1)
+
+	renderPersonTagPills()
+	renderPersonTagSuggestions()
+	document.getElementById(`personTagInput`).focus()
+}
+
+// Clicking a suggestion, or Enter or a comma in the box, adds the tag, empties the box and keeps the cursor in it so the next tag can be typed straight away
+function choosePersonTagSuggestion(tagText) {
+	let inputElement = document.getElementById(`personTagInput`)
+
+	addPersonDraftTag(tagText)
+
+	inputElement.value = ``
+	personDetailsSuggestionIndex = -1
+
+	renderPersonTagPills()
+	renderPersonTagSuggestions()
+
+	inputElement.focus()
+}
+
+// A comma that is typed or pasted ends a tag, everything before the last comma is added and the rest stays in the box, every other keystroke only draws the list again from the top
+function handlePersonTagInput() {
+	let inputElement = document.getElementById(`personTagInput`)
+
+	if(inputElement.value.includes(`,`)){
+		let parts = inputElement.value.split(`,`)
+
+		inputElement.value = parts.pop()
+
+		for(let part of parts){
+			addPersonDraftTag(part)
+		}
+
+		renderPersonTagPills()
+	}
+
+	personDetailsSuggestionIndex = -1
+
+	renderPersonTagSuggestions()
+}
+
+// Enter and a comma add the row the arrows are on, or what is typed when no row is chosen, Enter never saves the dialog from this box, the arrows move through the list, and Backspace in an empty box takes the last tag away
+function handlePersonTagKey(event) {
+	let inputElement = event.target
+
+	if(event.key == `Enter` || event.key == `,`){
+		event.preventDefault()
+
+		if(event.key == `Enter` && personDetailsSuggestionIndex != -1){
+			choosePersonTagSuggestion(personDetailsSuggestionLabels[personDetailsSuggestionIndex])
+		} else {
+			choosePersonTagSuggestion(inputElement.value)
+		}
+	} else if(event.key == `ArrowDown` || event.key == `ArrowUp`){
+		if(personDetailsSuggestionLabels.length == 0){
+			return
+		}
+
+		event.preventDefault()
+
+		personDetailsSuggestionIndex = event.key == `ArrowDown` ? Math.min(personDetailsSuggestionIndex + 1, personDetailsSuggestionLabels.length - 1) : Math.max(personDetailsSuggestionIndex - 1, -1)
+
+		renderPersonTagSuggestions()
+	} else if(event.key == `Backspace` && inputElement.value == `` && personDetailsDraftTags.length > 0){
+		removePersonDraftTag(personDetailsDraftTags.length - 1)
+	}
+}
+
+// The list is shown while the box has the focus, the mouse is kept from taking the focus when it presses on the list, so a click still reaches the row
+function showPersonTagSuggestions() {
+	personDetailsSuggestionIndex = -1
+
+	renderPersonTagSuggestions()
+}
+
+function hidePersonTagSuggestions() {
+	document.getElementById(`personTagSuggestions`).innerHTML = ``
+
+	personDetailsSuggestionIndex = -1
+}
+
+// Saves what is in the dialog on the person, text that was typed in the tag box and not yet added is added first, the person is cleaned like everywhere else, which drops what is empty, and the profile is drawn again, which also saves
+function savePersonDetails(event) {
+	event.preventDefault()
+
+	let person = persons[personDetailsPersonId]
+
+	if(!person){
+		closePersonDetails()
+
+		return
+	}
+
+	addPersonDraftTag(document.getElementById(`personTagInput`).value)
+
+	person.tags = [...personDetailsDraftTags]
+	person.note = document.getElementById(`personNote`).value
+
+	sanitizeTags(person)
+	saveData()
+	closePersonDetails()
+	viewPerson(personDetailsPersonId)
+}
+
+// A person who is mentioned in a note or a source is saved as the token @[id|name], the id is what the link follows, so a rename never breaks it, and the name in the token is only the last known one, it is shown as plain text when the person has been deleted, the boxes in which a mention can be typed are made further down, this part holds the helpers that only read text
+
+// The name as it is written in a note, the given name, the nickname in single quotes and the family name, the characters that the token uses are left out
+function formatMentionName(person) {
+	let name = getPreferredName(person)
+	let nameText = [name.firstName, name.nickname ? `'${name.nickname}'` : null, name.lastName]
+		.filter((namePart) => namePart)
+		.join(` `)
+
+	return (nameText || getNameLabel(person)).replace(/[\[\]|]/g, ``)
+}
+
+function escapeRegularExpression(text) {
+	return text.replace(/[.*+?^${}()|[\]\\]/g, `\\$&`)
+}
+
+// The note as readable text, which is what the search looks through
+function getNotePlainText(noteText) {
+	return noteText.replace(/\r?\n---\r?\n/g, `\n`).replace(/@\[(\d+)(?:\|([^\]]*))?\]/g, (token, personId, cachedLabel) => persons[Number(personId)] ? `@${formatMentionName(persons[Number(personId)])}` : `@${cachedLabel || ``}`)
+}
+
+// Web addresses in a note lose the punctuation that ends a sentence, and a closing bracket only when it has no opening bracket in the address
+function trimNoteUrl(url) {
+	let trimmedUrl = url
+
+	while(trimmedUrl.length > 0){
+		let lastCharacter = trimmedUrl.at(-1)
+		let openingCharacter = {
+			')' : `(`,
+			']' : `[`,
+			'}' : `{`
+		}[lastCharacter]
+
+		if(`.,;:!?'"`.includes(lastCharacter) || (openingCharacter && trimmedUrl.split(lastCharacter).length > trimmedUrl.split(openingCharacter).length)){
+			trimmedUrl = trimmedUrl.slice(0, -1)
+		} else {
+			break
+		}
+	}
+
+	return trimmedUrl
+}
+
+// The note of the header, every piece of text is escaped on its own, a mention is a link to the person with the name they have now, a mention of a deleted person is plain text, and a web address is drawn like every other link of the page
+function buildNoteHtml(noteText) {
+	let sourceTexts = noteText.split(/\r?\n---\r?\n/)
+
+	if(sourceTexts.length == 1){
+		return buildSingleNoteHtml(noteText)
+	}
+
+	return sourceTexts
+		.filter((sourceText) => sourceText.trim() != ``)
+		.map((sourceText) => `<span class="sourceItem">${buildSingleNoteHtml(sourceText)}</span>`)
+		.join(``)
+}
+
+// One source, or a whole note, as html
+function buildSingleNoteHtml(noteText) {
+	let html = ``
+	let position = 0
+
+	for(let match of noteText.matchAll(/@\[(\d+)(?:\|([^\]]*))?\]|https?:\/\/[^\s<>"']+/gi)){
+		html += escapeHtml(noteText.slice(position, match.index))
+		position = match.index + match[0].length
+
+		if(match[1] !== undefined){
+			let person = persons[Number(match[1])]
+
+			html += person ? `<span class="mention" data-person-id="${Number(match[1])}" onclick="event.stopPropagation(); viewPerson(this.dataset.personId)">${escapeHtml(formatMentionName(person))}${buildBirthNameCueHtml(person)}</span>` : escapeHtml(`@${match[2] || `Unknown person`}`)
+		} else {
+			let url = trimNoteUrl(match[0])
+
+			position = match.index + url.length
+			html += url == `` ? `` : buildPersonAboutLinkHtml(url)
+		}
+	}
+
+	return `${html}${escapeHtml(noteText.slice(position))}`
+}
+
+// The people whose given name, nickname, family name or birth name hold every word typed, a year of birth and of death tells people with the same name apart
+function findMentionMatches(queryText) {
+	let terms = splitSearchTerms(queryText)
+
+	return Object.entries(persons)
+		.filter(([personId, person]) => [getPreferredName(person), ...(person.names?.variants ?? [])].some((name) => {
+			let nameText = formatNameSearchText(name).toLowerCase()
+
+			return terms.every((term) => nameText.includes(term))
+		}))
+		.map(([personId, person]) => ({
+			personId : Number(personId),
+			label : formatMentionName(person),
+			birthNameCueHtml : buildPersonCueHtml(person),
+			cueText : ``
+		}))
+		.sort((firstMatch, secondMatch) => firstMatch.label.localeCompare(secondMatch.label))
+		.slice(0, 6)
+}
+
+// One text box for a note or a source, with the @mention list and the quick create of a person, it is made once for the note of a person and for the source of a relation, a place and a life event, this part comes after the tags above, whose helpers read and show the text, the text of a box is kept the way it is saved, with a mention as the token @[id|name], but it is shown as @Name while it is typed, this is done by giving the box its own value property, so the code of every dialog keeps reading and writing box.value as before and never sees a token on screen, nor a name in the data
+
+let sourceEditors = new WeakMap()
+let textareaValueDescriptor = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, `value`)
+
+// The box that a person is being created for, null when none is
+let activeSourceEditor = null
+
+// What is really in the box, the names that the person sees
+function getDraftSourceText(editor) {
+	return textareaValueDescriptor.get.call(editor.textareaElement)
+}
+
+// Remembers a mention of the box and answers the text that stands for it, when another person already has the same text a number is added so every text stands for one person only
+function registerSourceMention(editor, personId) {
+	let numericId = Number(personId)
+	let label = formatMentionName(persons[numericId])
+	let text = `@${label}`
+
+	if(editor.mentions.some((mention) => mention.text == text && mention.personId != numericId)){
+		text = `@${label} (#${numericId})`
+	}
+
+	if(!editor.mentions.some((mention) => mention.text == text)){
+		editor.mentions.push({
+			personId : numericId,
+			text : text
+		})
+	}
+
+	return text
+}
+
+// Tokens become names, a token of a person who was deleted becomes plain text with the last known name
+function convertSourceToDraft(editor, storedText) {
+	editor.mentions = []
+
+	return storedText.replace(/@\[(\d+)(?:\|([^\]]*))?\]/g, (token, personId, cachedLabel) => persons[Number(personId)] ? registerSourceMention(editor, personId) : `@${cachedLabel || `Unknown person`}`)
+}
+
+// Names that were chosen from the list become tokens again, the longest text goes first so a short name never takes a piece of a longer one, and a name only counts when no letter or digit follows it
+function convertDraftToSource(editor, draftText) {
+	let storedText = draftText.replace(/\r\n/g, `\n`)
+
+	for(let mention of [...editor.mentions].sort((firstMention, secondMention) => secondMention.text.length - firstMention.text.length)){
+		let person = persons[mention.personId]
+
+		if(!person){
+			continue
+		}
+
+		storedText = storedText.replace(new RegExp(`${escapeRegularExpression(mention.text)}(?![\\p{L}\\p{N}])`, `gu`), () => `@[${mention.personId}|${formatMentionName(person)}]`)
+	}
+
+	return storedText
+}
+
+// An @ that starts the text or follows a space or punctuation, with the text up to the cursor after it, opens the list, an @ that is part of a mention that is already in the box does not
+function findSourceMentionTrigger(editor) {
+	let draftText = getDraftSourceText(editor)
+	let caretIndex = editor.textareaElement.selectionStart
+	let match = /(^|[\s(\[{"'.,;:!?\-])@([^\n@\[\]]{0,40})$/.exec(draftText.slice(0, caretIndex))
+
+	if(!match){
+		return null
+	}
+
+	let startIndex = match.index + match[1].length
+
+	if(editor.mentions.some((mention) => draftText.startsWith(mention.text, startIndex) && caretIndex >= startIndex + mention.text.length)){
+		return null
+	}
+
+	return {
+		startIndex : startIndex,
+		endIndex : caretIndex,
+		queryText : match[2]
+	}
+}
+
+function hideSourceMentionSuggestions(editor) {
+	editor.suggestionsElement.innerHTML = ``
+	editor.suggestionsElement.hidden = true
+	editor.range = null
+}
+
+// Draws the list again from the text before the cursor, the last row creates a new person from what was typed, and the list closes when there is no @ to follow or it was dismissed with Escape
+function updateSourceMentionSuggestions(editor) {
+	let range = findSourceMentionTrigger(editor)
+
+	if(!range || range.startIndex === editor.dismissedStart){
+		if(!range){
+			editor.dismissedStart = null
+		}
+
+		hideSourceMentionSuggestions(editor)
+
+		return
+	}
+
+	editor.range = range
+	editor.matches = findMentionMatches(range.queryText)
+	editor.index = Math.min(editor.index, editor.matches.length)
+
+	let rowsHtml = editor.matches
+		.map((match, index) => `<div class="mentionRow${index == editor.index ? ` selected` : ``}" data-row-index="${index}"><span class="mentionName">${escapeHtml(match.label)}${match.birthNameCueHtml}</span><span class="cue">${escapeHtml(match.cueText)}</span></div>`)
+		.join(``)
+	let typedText = range.queryText.trim()
+
+	editor.suggestionsElement.innerHTML = `${rowsHtml}<div class="mentionRow create${editor.index == editor.matches.length ? ` selected` : ``}" data-row-index="${editor.matches.length}"><span class="mentionName">+ Create new person${typedText == `` ? `` : ` \u201c${escapeHtml(typedText)}\u201d`}\u2026</span></div>`
+	editor.suggestionsElement.hidden = false
+}
+
+// Puts @Name in the place of the typed @text and a space after it, with the cursor behind it, the input event is sent so the dialog that holds the box notices the change
+function insertSourceMention(editor, personId, range) {
+	let draftText = getDraftSourceText(editor)
+	let insertedText = `${registerSourceMention(editor, personId)} `
+	let textBefore = draftText.slice(0, range.startIndex)
+	let caretIndex = textBefore.length + insertedText.length
+
+	textareaValueDescriptor.set.call(editor.textareaElement, `${textBefore}${insertedText}${draftText.slice(range.endIndex)}`)
+
+	hideSourceMentionSuggestions(editor)
+
+	editor.textareaElement.focus()
+	editor.textareaElement.setSelectionRange(caretIndex, caretIndex)
+	editor.textareaElement.dispatchEvent(new Event(`input`, {
+		bubbles : true
+	}))
+}
+
+function chooseSourceMention(editor, index) {
+	if(index >= editor.matches.length){
+		startSourceMentionCreate(editor)
+
+		return
+	}
+
+	insertSourceMention(editor, editor.matches[index].personId, editor.range)
+}
+
+// The new person dialog opens on top of the dialog of the box with what was typed after the @ split on the last space into a given and a family name, the dialog below keeps everything that was typed in it
+function startSourceMentionCreate(editor) {
+	let typedText = editor.range.queryText.trim()
+	let lastSpaceIndex = typedText.lastIndexOf(` `)
+
+	editor.createRange = {
+		...editor.range
+	}
+	activeSourceEditor = editor
+
+	hideSourceMentionSuggestions(editor)
+	addPerson()
+
+	if(typedText != ``){
+		document.getElementById(`newPersonFirst`).value = lastSpaceIndex == -1 ? typedText : typedText.slice(0, lastSpaceIndex)
+		document.getElementById(`newPersonLast`).value = lastSpaceIndex == -1 ? `` : typedText.slice(lastSpaceIndex + 1)
+
+		updatePersonCreateForm(`newPerson`)
+	}
+}
+
+// While the list is open the arrows move through it, Enter and Tab choose the row, and Escape closes the list only, not the dialog
+function handleSourceKey(editor, event) {
+	if(editor.range === null){
+		return
+	}
+
+	if(event.key == `ArrowDown` || event.key == `ArrowUp`){
+		event.preventDefault()
+
+		editor.index = (editor.index + (event.key == `ArrowDown` ? 1 : -1) + editor.matches.length + 1) % (editor.matches.length + 1)
+
+		updateSourceMentionSuggestions(editor)
+	} else if(event.key == `Enter` || event.key == `Tab`){
+		event.preventDefault()
+
+		chooseSourceMention(editor, editor.index)
+	} else if(event.key == `Escape`){
+		event.preventDefault()
+		event.stopPropagation()
+
+		editor.dismissedStart = editor.range.startIndex
+
+		hideSourceMentionSuggestions(editor)
+	}
+}
+
+// Makes a text box a source box, the list is drawn in suggestionsElement, which is the box that is given, or a new one right under the text box
+function attachSourceMentions(textareaElement, suggestionsElement = null) {
+	if(!textareaElement || textareaElement.tagName != `TEXTAREA` || sourceEditors.has(textareaElement)){
+		return
+	}
+
+	let listElement = suggestionsElement
+
+	if(!listElement){
+		listElement = document.createElement(`div`)
+		listElement.className = `mentionSuggestions inline`
+		listElement.hidden = true
+
+		textareaElement.insertAdjacentElement(`afterend`, listElement)
+	}
+
+	let editor = {
+		textareaElement : textareaElement,
+		suggestionsElement : listElement,
+		mentions : [],
+		matches : [],
+		index : 0,
+		range : null,
+		createRange : null,
+		dismissedStart : null
+	}
+
+	sourceEditors.set(textareaElement, editor)
+
+	Object.defineProperty(textareaElement, `value`, {
+		configurable : true,
+		get : () => convertDraftToSource(editor, getDraftSourceText(editor)),
+		set : (storedText) => textareaValueDescriptor.set.call(textareaElement, convertSourceToDraft(editor, `${storedText ?? ``}`))
+	})
+
+	// The mouse is kept from taking the focus when it presses on the list, so a click on a row still reaches the row
+	listElement.addEventListener(`mousedown`, (event) => event.preventDefault())
+	listElement.addEventListener(`click`, (event) => {
+		let rowElement = event.target.closest(`.mentionRow`)
+
+		if(rowElement){
+			chooseSourceMention(editor, Number(rowElement.dataset.rowIndex))
+		}
+	})
+
+	textareaElement.addEventListener(`input`, () => {
+		editor.index = 0
+
+		updateSourceMentionSuggestions(editor)
+	})
+	textareaElement.addEventListener(`keydown`, (event) => handleSourceKey(editor, event))
+	textareaElement.addEventListener(`keyup`, (event) => {
+		if([`ArrowLeft`, `ArrowRight`, `Home`, `End`].includes(event.key)){
+			editor.index = 0
+
+			updateSourceMentionSuggestions(editor)
+		}
+	})
+	textareaElement.addEventListener(`click`, () => updateSourceMentionSuggestions(editor))
+	textareaElement.addEventListener(`blur`, () => hideSourceMentionSuggestions(editor))
+}
+
+// Saving a person that was started from a source box makes the person like the normal dialog does, but stays on the dialog of the box and puts the mention in the text instead of opening the new person
+let originalSaveNewPerson = saveNewPerson
+
+saveNewPerson = (event) => {
+	if(activeSourceEditor === null){
+		originalSaveNewPerson(event)
+
+		return
+	}
+
+	event.preventDefault()
+
+	newPersonDraft = readPersonCreateState(`newPerson`)
+
+	let issue = getPersonCreateIssue(newPersonDraft)
+
+	if(issue != ``){
+		showPersonCreateIssue(`newPerson`, issue)
+
+		return
+	}
+
+	let newId = createPersonRecord(newPersonDraft)
+	let editor = activeSourceEditor
+
+	saveData()
+
+	activeSourceEditor = null
+
+	closeNewPerson()
+	insertSourceMention(editor, newId, editor.createRange)
+}
+
+// Cancelling or closing the new person dialog gives the cursor back to the box
+document.getElementById(`newPersonDialog`).addEventListener(`close`, () => {
+	if(activeSourceEditor !== null){
+		let editor = activeSourceEditor
+
+		activeSourceEditor = null
+
+		editor.textareaElement.focus()
+	}
+})
+
+// A source field is a list of boxes, one source in each, as soon as the last box has text another empty box is added under it, so every source of an item is a box of its own, the box that is in the page stays the first box, and its value is the whole list, the sources joined with a line of three dashes, which is also how the list is saved, so the dialogs keep reading and writing one text, a box that is emptied is removed when it loses the focus, and the last box is always the empty one, a source list is made for the sources of names, dates, gender, relations, places and life events, the note of a person is one text
+let sourceSeparator = `\n---\n`
+
+function getSourceSegment(editor) {
+	return convertDraftToSource(editor, getDraftSourceText(editor))
+}
+
+// Two sources are the same source when they are the same text apart from the case, the spaces and a slash at the end, so the same link is never listed twice
+function normalizeSourceKey(sourceText) {
+	return sourceText.trim().toLowerCase().replace(/\s+/g, ` `).replace(/\/+$/, ``)
+}
+
+// A box is a repeat when a box before it holds the same source, it is marked at once, it is left out of the saved text, and it is removed when the cursor leaves it
+function isSourceBoxRepeat(list, index) {
+	let sourceKey = normalizeSourceKey(getSourceSegment(list.editors[index]))
+
+	return sourceKey != `` && list.editors.slice(0, index).some((editor) => normalizeSourceKey(getSourceSegment(editor)) == sourceKey)
+}
+
+function markRepeatedSources(list) {
+	list.editors.forEach((editor, index) => {
+		let isRepeat = isSourceBoxRepeat(list, index)
+
+		editor.textareaElement.classList.toggle(`repeat`, isRepeat)
+		editor.textareaElement.title = isRepeat ? `This source is already listed, it will not be kept` : ``
+	})
+}
+
+// Makes the list end with exactly one empty box, a box is added when the last one has text, and empty boxes after the first empty one are removed
+function refreshSourceList(list) {
+	if(getSourceSegment(list.editors.at(-1)).trim() != ``){
+		createSourceBox(list)
+	}
+
+	while(list.editors.length > 1 && getSourceSegment(list.editors.at(-1)).trim() == `` && getSourceSegment(list.editors.at(-2)).trim() == `` && document.activeElement !== list.editors.at(-1).textareaElement){
+		removeSourceBox(list, list.editors.length - 1)
+	}
+
+	markRepeatedSources(list)
+}
+
+function removeSourceBox(list, index) {
+	let editor = list.editors[index]
+
+	editor.textareaElement.remove()
+	editor.suggestionsElement.remove()
+
+	list.editors.splice(index, 1)
+}
+
+// An empty box in the middle of the list is taken away when the cursor leaves it
+function trimSourceList(list) {
+	for(let index = list.editors.length - 1; index > 0; index--){
+		let isLastBox = index == list.editors.length - 1
+		let isEmpty = getSourceSegment(list.editors[index]).trim() == ``
+
+		if(((isEmpty && !isLastBox) || (!isEmpty && isSourceBoxRepeat(list, index))) && document.activeElement !== list.editors[index].textareaElement){
+			removeSourceBox(list, index)
+		}
+	}
+
+	refreshSourceList(list)
+}
+
+function createSourceBox(list) {
+	let boxElement = document.createElement(`textarea`)
+
+	boxElement.rows = 2
+	boxElement.placeholder = `Another source (optional)`
+	boxElement.autocomplete = `off`
+	boxElement.disabled = list.primaryElement.disabled
+
+	list.editors.at(-1).suggestionsElement.insertAdjacentElement(`afterend`, boxElement)
+
+	attachSourceMentions(boxElement)
+
+	list.editors.push(sourceEditors.get(boxElement))
+
+	boxElement.addEventListener(`input`, () => refreshSourceList(list))
+	boxElement.addEventListener(`blur`, () => trimSourceList(list))
+}
+
+// Fills the boxes from a saved text, one box for each source and an empty one at the end
+function setSourceList(list, storedText) {
+	let segments = storedText.trim() == `` ? [``] : storedText.split(/\r?\n---\r?\n/).filter((segment, index, allSegments) => allSegments.findIndex((otherSegment) => normalizeSourceKey(otherSegment) == normalizeSourceKey(segment)) == index)
+
+	while(list.editors.length > segments.length){
+		removeSourceBox(list, list.editors.length - 1)
+	}
+
+	while(list.editors.length < segments.length){
+		createSourceBox(list)
+	}
+
+	segments.forEach((segment, index) => {
+		textareaValueDescriptor.set.call(list.editors[index].textareaElement, convertSourceToDraft(list.editors[index], segment))
+	})
+
+	refreshSourceList(list)
+}
+
+function attachSourceList(primaryElement) {
+	if(!primaryElement || primaryElement.tagName != `TEXTAREA`){
+		return
+	}
+
+	attachSourceMentions(primaryElement)
+
+	let list = {
+		primaryElement : primaryElement,
+		editors : [sourceEditors.get(primaryElement)]
+	}
+
+	Object.defineProperty(primaryElement, `value`, {
+		configurable : true,
+		get : () => list.editors
+			.map(getSourceSegment)
+			.filter((segment, index, segments) => segment.trim() != `` && segments.findIndex((otherSegment) => normalizeSourceKey(otherSegment) == normalizeSourceKey(segment)) == index)
+			.join(sourceSeparator),
+		set : (storedText) => setSourceList(list, `${storedText ?? ``}`)
+	})
+
+	primaryElement.addEventListener(`input`, () => refreshSourceList(list))
+
+	// The dialog turns the first box off for a source that the page worked out, so the other boxes follow it
+	new MutationObserver(() => {
+		list.editors.forEach((editor) => {
+			editor.textareaElement.disabled = primaryElement.disabled
+		})
+	}).observe(primaryElement, {
+		attributes : true,
+		attributeFilter : [`disabled`]
+	})
+}
+
+// The note of a person is one text, the sources of everything else are lists of boxes
+attachSourceMentions(document.getElementById(`personNote`), document.getElementById(`personMentionSuggestions`))
+attachSourceList(document.getElementById(`nameNote`))
+attachSourceList(document.getElementById(`dateNote`))
+attachSourceList(document.getElementById(`genderNote`))
+attachSourceList(document.getElementById(`relationsNote`))
+attachSourceList(document.getElementById(`placeNote`))
+attachSourceList(document.getElementById(`lifeEventNote`))
+
+// No dialog shows link boxes any more, but the code of the dialogs still asks for them, the containers in the page are never shown and always empty, and a container that is not in the page is drawn as nothing and read as an empty list
+let originalReadDynamicLinks = readDynamicLinks
+let originalRenderDynamicLinks = renderDynamicLinks
+
+readDynamicLinks = (containerId) => document.getElementById(containerId) ? originalReadDynamicLinks(containerId) : []
+
+renderDynamicLinks = (containerId, links, onChange) => {
+	if(document.getElementById(containerId)){
+		originalRenderDynamicLinks(containerId, links, onChange)
+	}
+}
+
+// Every source of a person once, whichever record it is on, the names, the birth, the death, the gender, the relations, the places and the life events, a source that is on several records is listed once with every record that holds it, the key is the normalized text, so the same link in different case or with a slash at the end is the same source, and a note that the page worked out itself is not a source
+function addPersonSources(sourceMap, noteText, contextText) {
+	if(typeof noteText != `string`){
+		return
+	}
+
+	for(let sourceText of noteText.split(/\r?\n---\r?\n/)){
+		let sourceKey = normalizeSourceKey(sourceText)
+
+		if(sourceKey == ``){
+			continue
+		}
+
+		if(!sourceMap.has(sourceKey)){
+			sourceMap.set(sourceKey, {
+				text : sourceText.trim(),
+				contexts : new Set()
+			})
+		}
+
+		sourceMap.get(sourceKey).contexts.add(contextText)
+	}
+}
+
+function collectNodeSources(sourceMap, node, contextText) {
+	if(Array.isArray(node)){
+		node.forEach((item) => collectNodeSources(sourceMap, item, contextText))
+
+		return
+	}
+
+	if(!isPlainObject(node)){
+		return
+	}
+
+	if(!node.isAutoInferred && !`${node.note}`.includes(`computationally inferred`)){
+		addPersonSources(sourceMap, node.note, contextText)
+	}
+
+	for(let [key, value] of Object.entries(node)){
+		if(key != `note`){
+			collectNodeSources(sourceMap, value, contextText)
+		}
+	}
+}
+
+function collectPersonSources(person) {
+	let sourceMap = new Map()
+
+	collectNodeSources(sourceMap, person.names, `Name`)
+	collectNodeSources(sourceMap, person.birth, `Birth`)
+	collectNodeSources(sourceMap, person.death, `Death`)
+	collectNodeSources(sourceMap, person.gender, `Gender`)
+
+	for(let [role, entries] of Object.entries(person.relations ?? {})){
+		for(let entry of Array.isArray(entries) ? entries : []){
+			collectNodeSources(sourceMap, entry, `${relationRoleLabels[role] ?? role} \u00b7 ${getRelationEntryLabel(entry)}`)
+		}
+	}
+
+	for(let place of person.places ?? []){
+		collectNodeSources(sourceMap, place, `Place \u00b7 ${place.name ?? ``}`)
+	}
+
+	for(let customEvent of person.customEvents ?? []){
+		collectNodeSources(sourceMap, customEvent, `Event \u00b7 ${customEvent.startTitle ?? customEvent.title ?? customEvent.name ?? ``}`)
+	}
+
+	return [...sourceMap.values()]
+}
+
+// The island under the two columns of the profile, each source drawn like every other source, with the records that hold it in small muted text under it, the island is empty and hidden when the person has no source
+function renderSourcesIsland() {
+	let islandElement = document.getElementById(`sourcesIsland`)
+	let person = persons[activeHistory.at(-1)]
+
+	if(!person || isDirectoryOpen()){
+		islandElement.innerHTML = ``
+
+		return
+	}
+
+	let sources = collectPersonSources(person)
+
+	islandElement.innerHTML = sources.length == 0 ? `` : `<div class="heading"><span>Sources</span><span class="count">${sources.length}</span></div>${sources.map((source) => `<div class="sourceRow"><div class="sourceText">${buildNoteHtml(source.text)}</div><div class="sourceUsed">${[...source.contexts].map((contextText) => escapeHtml(contextText)).join(` \u00b7 `)}</div></div>`).join(``)}`
+}
+
+let previousViewPerson = viewPerson
+
+viewPerson = (...viewArguments) => {
+	previousViewPerson(...viewArguments)
+
+	renderSourcesIsland()
+}
+
+// The printable dossier of the person on screen, this part comes after the tags above because the dossier uses their tag pills and note helpers, nothing in it runs until a key or a button asks for it, the dossier is built into #printDossier, which is hidden on screen and is the only thing that is shown on paper, it is filled when the options dialog is confirmed and when the browser is about to print on its own, and it is emptied again when the printing is over, so the page never carries a second copy of the profile
+
+// The web addresses of the dossier in the order they are first met, each one once, the number of an address is its place in this list, it is made again for every dossier
+let printSourceNumbers = new Map()
+
+// The web address of a note is found in the same way as in the note of the header, the token of a mention is read with it
+let printNotePattern = /@\[(\d+)(?:\|([^\]]*))?\]|https?:\/\/[^\s<>"']+/gi
+
+function registerPrintSource(link) {
+	if(!printSourceNumbers.has(link)){
+		printSourceNumbers.set(link, printSourceNumbers.size + 1)
+	}
+
+	return printSourceNumbers.get(link)
+}
+
+// A note for paper, a mention is the name of the person as it is now, or the last known name when the person was deleted, a web address is the host name with its number when the appendix is on, and the whole address when it is off, everything else is escaped text with its line breaks kept by the stylesheet
+function buildPrintNoteHtml(noteText, options) {
+	let sourceTexts = noteText.split(/\r?\n---\r?\n/)
+
+	if(sourceTexts.length == 1){
+		return buildPrintSingleNoteHtml(noteText, options)
+	}
+
+	return sourceTexts
+		.filter((sourceText) => sourceText.trim() != ``)
+		.map((sourceText) => `<div class="sourceItem">${buildPrintSingleNoteHtml(sourceText, options)}</div>`)
+		.join(``)
+}
+
+// One source, or a whole note, for paper
+function buildPrintSingleNoteHtml(noteText, options) {
+	let html = ``
+	let position = 0
+
+	for(let match of noteText.matchAll(printNotePattern)){
+		html += escapeHtml(noteText.slice(position, match.index))
+		position = match.index + match[0].length
+
+		if(match[1] !== undefined){
+			let mentionedPerson = persons[Number(match[1])]
+
+			html += `${escapeHtml(mentionedPerson ? formatMentionName(mentionedPerson) : match[2] || `Unknown person`)}${buildBirthNameCueHtml(mentionedPerson)}`
+		} else {
+			let url = trimNoteUrl(match[0])
+
+			position = match.index + url.length
+			html += options.includeAppendix ? `${escapeHtml(getLinkLabel(url))}<sup class="reference">[${registerPrintSource(url)}]</sup>` : `<span class="url">${escapeHtml(url)}</span>`
+		}
+	}
+
+	return `${html}${escapeHtml(noteText.slice(position))}`
+}
+
+// The dates under the name, the birth, the death when there is one, and the age, which is the age at death or the age today, a range such as 70-71 stays a range, and an age that makes no sense is left out
+function buildPrintLifespanHtml(person) {
+	let birth = getPreferredDate(person, `birth`)
+	let death = getPreferredDate(person, `death`)
+	let hasDeath = death != null || person.isDeceased == true
+	let ageText = birth ? getAgeText(birth, hasDeath ? death : getToday()) : ``
+	let parts = []
+
+	if(birth){
+		parts.push(`<span><b>b.</b> ${escapeHtml(formatDateText(birth))}</span>`)
+	}
+
+	if(hasDeath){
+		let deathText = death ? formatDateText(death) : ``
+
+		parts.push(`<span><b>d.</b> ${deathText == `` ? `date unknown` : escapeHtml(deathText)}</span>`)
+	}
+
+	if(ageText != `` && ageText != `\u26a0`){
+		parts.push(`<span class="age">${hasDeath ? `aged` : `age`} ${escapeHtml(ageText)}</span>`)
+	}
+
+	return parts.join(``)
+}
+
+// The contact information under the tags of the header, only when it was chosen in the dialog, which starts with it off because it holds private numbers and addresses, the entries in use come first and the past ones after them, marked as past, each as a line with the type and the label on the left and the value on the right, as plain text, a web address is not numbered because it is not a source
+function buildPrintContactsHtml(person, options) {
+	if(!options.includeContacts){
+		return ``
+	}
+
+	let contacts = [...getContactEntries(person, false), ...getContactEntries(person, true)]
+
+	if(contacts.length == 0){
+		return ``
+	}
+
+	let rowsHtml = contacts
+		.map((contact) => {
+			let labelText = [contactTypeLabels[contact.type], contact.label ?? ``, contact.isPast ? `past` : ``].filter((textPart) => textPart != ``).join(` \u00b7 `)
+
+			return `<span class="contactLabel${contact.isPast ? ` past` : ``}">${escapeHtml(labelText)}</span><span class="contactValue${contact.isPast ? ` past` : ``}">${escapeHtml(contact.value)}</span>`
+		})
+		.join(``)
+
+	return `<div class="contacts"><div class="contactHeading">Contact information</div>${rowsHtml}</div>`
+}
+
+function buildPrintHeaderHtml(person, options) {
+	let tagsHtml = options.includeTags ? (person.tags ?? []).map((tagText) => buildTagPillHtml(tagText)).join(``) : ``
+
+	return `<header class="dossierHeader"><div class="silhouette ${escapeHtml(getPreferredGender(person)?.value ?? `unknown`)}"></div><div class="identity"><div class="name">${buildNameHtml(getPreferredName(person))}</div><div class="dates">${buildPrintLifespanHtml(person)}</div>${options.includeCauseOfDeath && person.causeOfDeath ? `<div class="causeOfDeath">Cause of death: ${escapeHtml(person.causeOfDeath)}</div>` : ``}${tagsHtml == `` ? `` : `<div class="tags">${tagsHtml}</div>`}${buildPrintContactsHtml(person, options)}</div></header>`
+}
+
+function buildPrintBiographyHtml(person, options) {
+	if(!options.includeBiography || !person.note){
+		return ``
+	}
+
+	return `<section class="biography"><h2>Biography</h2><div class="note">${buildPrintNoteHtml(person.note, options)}</div></section>`
+}
+
+// The years of a relative as short as they can be, the two years of a life, b. for a living person, and d. when only the death is known
+function getPrintLifespanText(relative) {
+	let birthYear = getPreferredDate(relative, `birth`)?.year ?? null
+	let death = getDeathDate(relative)
+	let deathYear = death?.year ?? null
+
+	if(birthYear != null && deathYear != null){
+		return `${birthYear}\u2013${deathYear}`
+	}
+
+	if(birthYear != null){
+		return death ? `${birthYear}\u2013?` : `b. ${birthYear}`
+	}
+
+	return deathYear != null ? `d. ${deathYear}` : ``
+}
+
+// The kind of link, and for a partner the union and the separation as they are on the profile, married with its year, a partner since a year, and separated with the years of the link
+function getPrintRelationDetailText(role, variant) {
+	let subtypeText = variant.subtype == `unknown` ? `` : relationSubtypeLabels[variant.subtype] ?? ``
+	let startText = variant.date?.year != null ? formatDateText(variant.date) : ``
+	let endText = variant.subtype == `separated` && variant.endDate?.year != null ? formatDateText(variant.endDate) : ``
+	let rangeText = ``
+
+	if(role == `partners`){
+		rangeText = variant.subtype == `separated` ? [startText, endText].filter((text) => text != ``).join(` \u2013 `) : startText == `` ? `` : variant.subtype == `partner` ? `since ${startText}` : startText
+	}
+
+	return [subtypeText, rangeText, variant.isAutoInferred ? `inferred` : ``].filter((text) => text != ``).join(` \u00b7 `)
+}
+
+function buildPrintRelationItemHtml(item, role, options) {
+	let lifespanText = item.relative ? getPrintLifespanText(item.relative) : ``
+	let detailText = getPrintRelationDetailText(role, item.variant)
+	let noteHtml = options.includeAppendix && item.variant.note ? `<div class="itemNote">${buildPrintNoteHtml(item.variant.note, options)}</div>` : ``
+
+	return `<div class="item"><div class="line"><span class="label">${escapeHtml(getRelationEntryLabel(item.entry))}${item.relative ? buildBirthNameCueHtml(item.relative) : ``}</span>${lifespanText == `` ? `` : `<span class="years">${escapeHtml(lifespanText)}</span>`}${detailText == `` ? `` : `<span class="detail">${escapeHtml(detailText)}</span>`}</div>${noteHtml}</div>`
+}
+
+// Parents, siblings, partners and children, each list from the oldest to the youngest by birth year, partners by the year of the union first, a relative with no year goes last, and a list with nobody in it is left out
+function buildPrintRelationsHtml(person, options) {
+	if(!options.includeRelations){
+		return ``
+	}
+
+	let groupsHtml = relationRoles
+		.map((role) => {
+			let items = (person.relations?.[role] ?? [])
+				.map((entry) => ({
+					entry : entry,
+					relative : entry.personId == null ? null : persons[Number(entry.personId)],
+					variant : isRenderableRelationEntry(entry) ? getPreferredRelationVariant(entry) : null
+				}))
+				.filter((item) => item.variant)
+				.map((item) => ({
+					...item,
+					sortYear : (role == `partners` ? item.variant.date?.year : null) ?? (item.relative ? getPreferredDate(item.relative, `birth`)?.year : null) ?? 10000
+				}))
+				.sort((firstItem, secondItem) => firstItem.sortYear - secondItem.sortYear)
+
+			return items.length == 0 ? `` : `<div class="group"><h3>${escapeHtml(relationRoleLabels[role])}</h3>${items.map((item) => buildPrintRelationItemHtml(item, role, options)).join(``)}</div>`
+		})
+		.join(``)
+
+	return groupsHtml == `` ? `` : `<section class="relations"><h2>Relations</h2>${groupsHtml}</section>`
+}
+
+// The places in the order of a life, Born, Lived, Died, Buried and Other, with the years and the note
+function buildPrintPlacesHtml(person, options) {
+	if(!options.includePlaces || (person.places ?? []).length == 0){
+		return ``
+	}
+
+	let itemsHtml = person.places
+		.map((place, storedIndex) => ({
+			place : place,
+			storedIndex : storedIndex
+		}))
+		.sort(comparePlacesByLifeStage)
+		.map((entry) => {
+			let yearsText = getPlaceYearsText(entry.place, ` \u2013 `)
+			let noteHtml = options.includeAppendix && entry.place.note ? `<div class="itemNote">${buildPrintNoteHtml(entry.place.note, options)}</div>` : ``
+
+			return `<div class="item"><div class="line"><span class="kind">${escapeHtml(placeKindLabels[entry.place.kind] ?? placeKindLabels.other)}</span><span class="label">${escapeHtml(entry.place.name)}</span>${yearsText == `` ? `` : `<span class="years">${escapeHtml(yearsText)}</span>`}</div>${noteHtml}</div>`
+		})
+		.join(``)
+
+	return `<section class="places"><h2>Places</h2>${itemsHtml}</section>`
+}
+
+// The life events as the island lists them, oldest first, with the filter that was chosen in the dialog, a star is a significant event and a dot is a minor one, the note and the links of a custom event are the ones of the event, and the notes of places are in the places list so they are not printed twice
+function buildPrintLifeEventsHtml(person, personId, options) {
+	if(!options.includeLifeEvents){
+		return ``
+	}
+
+	let allEvents = getTimelineEvents(personId)
+	let events = allEvents.filter((event) => options.lifeEventsFilter == `all` || event.isSignificant)
+
+	if(events.length == 0){
+		return ``
+	}
+
+	let itemsHtml = events
+		.map((event) => {
+			let customEvent = event.customEventId && event.key.endsWith(`:start`) ? (person.customEvents ?? []).find((candidateEvent) => candidateEvent.id == event.customEventId) : null
+			let noteHtml = options.includeAppendix && customEvent?.note ? `<div class="itemNote">${buildPrintNoteHtml(customEvent.note, options)}</div>` : ``
+
+			return `<div class="item event${event.isSignificant ? ` significant` : ``}"><span class="marker">${event.isSignificant ? `\u2605` : `\u2022`}</span><span class="when">${escapeHtml(event.whenText)}</span><div class="description">${escapeHtml(event.description)}${noteHtml}</div></div>`
+		})
+		.join(``)
+
+	return `<section class="lifeEvents"><h2>Life events${options.lifeEventsFilter == `all` ? `` : ` <span class="filter">significant</span>`}</h2>${options.includeLifeEventsScrubber ? buildPrintScrubberHtml(personId, allEvents, events) : ``}${itemsHtml}</section>`
+}
+
+// The line of time of the life events for paper, the lifespan as a bar with the first and last year under its ends, and a mark for each dated event that is listed, a star for a significant event and a small dot for a minor one, the line always reaches over every event, so choosing between the significant events and all of them never moves a mark, and an event of the family is lighter than an event of the person
+function buildPrintScrubberHtml(personId, allEvents, visibleEvents) {
+	let entry = getTimelineEntry(personId, true)
+	let datedTimes = allEvents.filter((event) => event.isDated).map((event) => event.sortTime)
+
+	if(datedTimes.length == 0 && !entry){
+		return ``
+	}
+
+	let minTime = Math.min(...datedTimes, ...(entry ? [entry.startTime] : []))
+	let maxTime = Math.max(...datedTimes, ...(entry ? [entry.endTime] : []))
+
+	if(maxTime <= minTime){
+		maxTime = minTime + 1
+	}
+
+	let layout = entry ? getTimelineRowLayout(entry, minTime, maxTime) : null
+	let barHtml = entry ? `<div class="bar ${escapeHtml(entry.genderValue)}${entry.isLiving ? ` living` : ``}" style="left: ${layout.leftPercent}%; width: ${layout.widthPercent}%;"></div>` : ``
+	let marksHtml = visibleEvents
+		.filter((event) => event.isDated)
+		.map((event) => `<span class="mark${event.isSignificant ? ` star` : ` minor`}${event.isOwn ? ` own` : ``}" style="left: ${roundTimelinePercent(Math.min(Math.max(((event.sortTime - minTime) / (maxTime - minTime)) * 100, 0), 100))}%;">${event.isSignificant ? `\u2605` : ``}</span>`)
+		.join(``)
+
+	return `<div class="scrubber"><div class="track">${barHtml}${marksHtml}</div><div class="ends"><span>${Math.floor(minTime)}</span><span>${Math.floor(maxTime)}</span></div></div>`
+}
+
+// The family timeline for paper, one row for the person and each relative who has known dates, the chart on the left with the years across the top and a faint line for each, the names on the right, and the years of the life beside each bar, on the side of the bar that has room, the person of the dossier is drawn darker, each row stays whole on a page
+function buildPrintFamilyTimelineHtml(personId, options) {
+	if(!options.includeFamilyTimeline){
+		return ``
+	}
+
+	let entries = getTimelineFamilyEntries(personId)
+
+	if(entries.length < 1){
+		return ``
+	}
+
+	let minTime = Math.min(...entries.map((entry) => Math.min(entry.startTime, entry.endTime)))
+	let maxTime = Math.max(...entries.map((entry) => Math.max(entry.startTime, entry.endTime)))
+
+	if(maxTime <= minTime){
+		maxTime = minTime + 1
+	}
+
+	let gridYears = getTimelineGridYears(minTime, maxTime)
+	let getYearPercent = (year) => roundTimelinePercent(((year - minTime) / (maxTime - minTime)) * 100)
+	let gridHtml = gridYears.map((gridYear) => `<div class="gridline" style="left: ${getYearPercent(gridYear)}%;"></div>`).join(``)
+	let axisHtml = `<div class="row axis"><div class="chart">${gridYears.map((gridYear) => `<span class="yearLabel" style="left: ${getYearPercent(gridYear)}%;">${gridYear}</span>`).join(``)}</div><div class="person"></div></div>`
+	let rowsHtml = entries
+		.map((entry) => {
+			let layout = getTimelineRowLayout(entry, minTime, maxTime)
+			let yearsText = entry.isLiving ? `b. ${entry.birth.year}` : `${entry.birth.year} \u2013 ${entry.death?.year ?? `?`}`
+			let barEndPercent = layout.leftPercent + layout.widthPercent
+			let labelPercent = yearsText.length * 1.6 + 2
+			let yearsStyle = ``
+			let yearsClass = ``
+
+			// The label goes after the bar when there is room there, before it when there is room there, and when the bar is close to both edges it goes inside the start of the bar on a white backing, so a label is never outside the chart
+			if(barEndPercent + labelPercent <= 100){
+				yearsStyle = `left: calc(${roundTimelinePercent(barEndPercent)}% + 1.5mm);`
+			} else if(layout.leftPercent >= labelPercent){
+				yearsStyle = `right: calc(${roundTimelinePercent(100 - layout.leftPercent)}% + 1.5mm);`
+			} else {
+				yearsStyle = `left: calc(${layout.leftPercent}% + 1mm);`
+				yearsClass = ` inside`
+			}
+
+			return `<div class="row${entry.isActive ? ` active` : ``}"><div class="chart">${gridHtml}<div class="bar ${escapeHtml(entry.genderValue)}${entry.isLiving ? ` living` : ``}${entry.isActive ? ` active` : ``}" style="left: ${layout.leftPercent}%; width: ${layout.widthPercent}%;"></div><span class="years${yearsClass}" style="${yearsStyle}">${escapeHtml(yearsText)}</span></div><div class="person">${escapeHtml(entry.name)}</div></div>`
+		})
+		.join(``)
+
+	return `<section class="familyTimeline"><h2>Family timeline</h2>${axisHtml}${rowsHtml}</section>`
+}
+
+// Every address that was met while the other sections were built, as a numbered list, the dossier is built in order so the numbers run down the page
+function buildPrintAppendixHtml(options) {
+	if(!options.includeAppendix || printSourceNumbers.size == 0){
+		return ``
+	}
+
+	return `<section class="sources"><h2>Sources &amp; links</h2>${[...printSourceNumbers.entries()].map(([link, number]) => `<div class="source"><span class="number">[${number}]</span><span class="address">${escapeHtml(link)}</span></div>`).join(``)}</section>`
+}
+
+// The whole dossier, the sections in the order of the page, the addresses are numbered in the order in which the notes and sources that hold them are built, and the appendix is built last
+function buildPrintDossierHtml(personId, options) {
+	let person = persons[personId]
+
+	printSourceNumbers = new Map()
+
+	let headerHtml = buildPrintHeaderHtml(person, options)
+	let biographyHtml = buildPrintBiographyHtml(person, options)
+	let relationsHtml = `${buildPrintRelationsHtml(person, options)}${buildPrintFamilyTimelineHtml(personId, options)}`
+	let placesHtml = buildPrintPlacesHtml(person, options)
+	let lifeEventsHtml = buildPrintLifeEventsHtml(person, personId, options)
+	let appendixHtml = buildPrintAppendixHtml(options)
+
+	return `${headerHtml}${biographyHtml}${relationsHtml}${placesHtml}${lifeEventsHtml}${appendixHtml}<footer class="stamp">Relation Index \u00b7 Printed ${escapeHtml(formatDateText(getToday()))}</footer>`
+}
+
+// What the dialog starts with follows the screen, a section that the person has nothing for starts off, the life events filter is the one of the island, and the dialog is only for a person who is on screen
+function getDefaultPrintOptions(person) {
+	return {
+		includeBiography : Boolean(person.note),
+		includeTags : (person.tags ?? []).length > 0,
+		includeCauseOfDeath : (person.causeOfDeath ?? ``) != ``,
+		includeContacts : false,
+		includeRelations : true,
+		includeFamilyTimeline : true,
+		includePlaces : true,
+		includeLifeEvents : true,
+		includeLifeEventsScrubber : true,
+		lifeEventsFilter : lifeEventsShowAll ? `all` : `significant`,
+		includeAppendix : true
+	}
+}
+
+function readPrintOptions() {
+	return {
+		includeBiography : document.getElementById(`printBiography`).checked,
+		includeTags : document.getElementById(`printTags`).checked,
+		includeCauseOfDeath : document.getElementById(`printCauseOfDeath`).checked,
+		includeContacts : document.getElementById(`printContacts`).checked,
+		includeRelations : document.getElementById(`printRelations`).checked,
+		includeFamilyTimeline : document.getElementById(`printFamilyTimeline`).checked,
+		includePlaces : document.getElementById(`printPlaces`).checked,
+		includeLifeEvents : document.getElementById(`printLifeEvents`).checked,
+		includeLifeEventsScrubber : document.getElementById(`printLifeEventsScrubber`).checked && document.getElementById(`printLifeEvents`).checked,
+		lifeEventsFilter : document.getElementById(`printLifeEventsFilter`).value,
+		includeAppendix : document.getElementById(`printAppendix`).checked
+	}
+}
+
+// The filter only matters while the life events are on
+function updatePrintDialog() {
+	let isLifeEventsChecked = document.getElementById(`printLifeEvents`).checked
+	let scrubberElement = document.getElementById(`printLifeEventsScrubber`)
+	let isScrubberDisabled = scrubberElement.dataset.isAvailable != `true` || !isLifeEventsChecked
+
+	document.getElementById(`printLifeEventsFilter`).disabled = !isLifeEventsChecked
+
+	scrubberElement.disabled = isScrubberDisabled
+	scrubberElement.parentElement.classList.toggle(`unavailable`, isScrubberDisabled)
+}
+
+// Opens the options for the person on screen, the answer is false when there is nobody to print, so the caller can leave the key to the browser
+function openPrintDialog() {
+	let person = persons[activeHistory.at(-1)]
+
+	if(!person || isDirectoryOpen()){
+		return false
+	}
+
+	let defaultOptions = getDefaultPrintOptions(person)
+
+	document.getElementById(`printTitle`).textContent = `Print ${getNameLabel(person)}`
+
+	for(let [elementId, isChecked, isAvailable] of [
+		[`printBiography`, defaultOptions.includeBiography, Boolean(person.note)],
+		[`printTags`, defaultOptions.includeTags, (person.tags ?? []).length > 0],
+		[`printCauseOfDeath`, defaultOptions.includeCauseOfDeath, (person.causeOfDeath ?? ``) != ``],
+		[`printContacts`, defaultOptions.includeContacts, getContactEntries(person, false).length + getContactEntries(person, true).length > 0],
+		[`printRelations`, true, true],
+		[`printFamilyTimeline`, true, getTimelineFamilyEntries(activeHistory.at(-1)).length > 0],
+		[`printPlaces`, true, true],
+		[`printLifeEvents`, true, true],
+		[`printLifeEventsScrubber`, true, getTimelineEvents(activeHistory.at(-1)).some((event) => event.isDated) || getTimelineEntry(activeHistory.at(-1), true) != null],
+		[`printAppendix`, true, true]
+	]){
+		let checkboxElement = document.getElementById(elementId)
+
+		checkboxElement.dataset.isAvailable = `${isAvailable}`
+		checkboxElement.checked = isChecked && isAvailable
+		checkboxElement.disabled = !isAvailable
+		checkboxElement.parentElement.classList.toggle(`unavailable`, !isAvailable)
+	}
+
+	document.getElementById(`printLifeEventsFilter`).value = defaultOptions.lifeEventsFilter
+
+	updatePrintDialog()
+
+	document.getElementById(`printDialog`).showModal()
+
+	return true
+}
+
+function closePrintDialog() {
+	document.getElementById(`printDialog`).close()
+}
+
+// Fills #printDossier, the class on the body is what makes the stylesheet hide the rest of the page for the printer, a page with nobody on screen is left alone
+function renderPrintDossier(options) {
+	let personId = activeHistory.at(-1)
+
+	if(!persons[personId] || isDirectoryOpen()){
+		return false
+	}
+
+	document.getElementById(`printDossier`).innerHTML = buildPrintDossierHtml(personId, options)
+	document.body.classList.add(`dossierReady`)
+
+	return true
+}
+
+function clearPrintDossier() {
+	document.getElementById(`printDossier`).innerHTML = ``
+	document.body.classList.remove(`dossierReady`)
+}
+
+// The dialog is closed first, the dossier is built from the choices, and the printer dialog opens a moment later so the closed dialog is not on the paper
+function printDossier(event) {
+	event.preventDefault()
+
+	let options = readPrintOptions()
+
+	closePrintDialog()
+
+	if(renderPrintDossier(options)){
+		setTimeout(() => window.print(), 100)
+	}
+}
+
+// Enter prints from anywhere in the dialog except on a button or in the list, where it keeps its own meaning
+document.getElementById(`printDialog`).addEventListener(`keydown`, (event) => {
+	if(event.key != `Enter` || [`BUTTON`, `SELECT`].includes(event.target.tagName)){
+		return
+	}
+
+	printDossier(event)
+})
+
+// Ctrl or Cmd with P opens the dialog, it is read before the keys of the page, when another dialog is open the key is left to the browser, whose print is covered by beforeprint below, and a second press while the dialog is open only keeps the browser from printing the page itself
+document.addEventListener(`keydown`, (event) => {
+	if(!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.key.toLowerCase() != `p`){
+		return
+	}
+
+	if(document.getElementById(`printDialog`).open){
+		event.preventDefault()
+
+		return
+	}
+
+	if(document.querySelector(`dialog[open]`)){
+		return
+	}
+
+	if(openPrintDialog()){
+		event.preventDefault()
+	}
+}, true)
+
+// The way in from the menu of the browser, with the options that the dialog would have started with, when the dialog already made the dossier it is kept as it is
+window.addEventListener(`beforeprint`, () => {
+	if(document.body.classList.contains(`dossierReady`)){
+		return
+	}
+
+	let person = persons[activeHistory.at(-1)]
+
+	if(person){
+		renderPrintDossier(getDefaultPrintOptions(person))
+	}
+})
+
+window.addEventListener(`afterprint`, clearPrintDossier)
+
+// Contact information of a person, this part wraps startApp, applyImport, the header and the edit dialog of the person and the search, so it comes after the tags above and before the app starts, the person is { contacts : [ { type : `phone`, label : `Work`, value : `0412 345 678`, isPast : true } ] }, the type is one of phone, email, address, social and other, the label and isPast are only there when they are used, and a person with no contact is saved exactly as before, so the export and the import carry the list along with everything else
+
+let contactTypes = [`phone`, `email`, `address`, `social`, `other`]
+
+let contactTypeLabels = {
+	phone : `Phone`,
+	email : `Email`,
+	address : `Address`,
+	social : `Social / Web`,
+	other : `Other`
+}
+
+// What the value box asks for, per type, and the kind of keyboard a phone shows for it
+let contactValuePlaceholders = {
+	phone : `Phone number`,
+	email : `Email address`,
+	address : `Street address`,
+	social : `Handle or web address`,
+	other : `Details`
+}
+
+let contactInputModes = {
+	phone : `tel`,
+	email : `email`,
+	address : `text`,
+	social : `text`,
+	other : `text`
+}
+
+// Longer text is cut off when it is saved, an address can be long, a label is a word or two
+let maxContactValueLength = 300
+let maxContactLabelLength = 40
+
+// How long the small Copied feedback stays over a pill
+let contactTipMilliseconds = 1300
+
+// The inside of the small icons, they are drawn with a line in the colour of the text, so they follow the pill
+let contactIconPaths = {
+	phone : `<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>`,
+	email : `<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>`,
+	address : `<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>`,
+	social : `<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>`,
+	other : `<circle cx="12" cy="12" r="3"/>`,
+	copy : `<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/>`
+}
+
+// The person whose past contacts are shown on the profile, a profile always opens with them hidden, and a timer for each pill that is showing its Copied feedback
+let pastContactsPersonId = null
+let contactTipTimers = new WeakMap()
+
+function buildContactIconHtml(iconKey) {
+	return `<span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${contactIconPaths[iconKey] ?? contactIconPaths.other}</svg></span>`
+}
+
+// The text of a box is one line, whatever was pasted into it, and is cut off at the longest allowed
+function cleanContactText(text, maxLength) {
+	return `${text ?? ``}`
+		.replace(/\s+/g, ` `)
+		.trim()
+		.slice(0, maxLength)
+		.trim()
+}
+
+// Makes the list of a person safe, an entry with no value is dropped, an unknown type becomes other, the same value of the same type that is entered twice is kept once, and a person with nothing left has no contacts at all, the cleaning can be done again and again and changes nothing the second time, so it is done on every load and import
+function sanitizeContacts(person) {
+	let cleanedContacts = []
+	let seenKeys = new Set()
+
+	for(let rawContact of Array.isArray(person.contacts) ? person.contacts : []){
+		if(!isPlainObject(rawContact) || typeof rawContact.value != `string`){
+			continue
+		}
+
+		let valueText = cleanContactText(rawContact.value, maxContactValueLength)
+		let labelText = cleanContactText(rawContact.label, maxContactLabelLength)
+		let typeValue = contactTypes.includes(rawContact.type) ? rawContact.type : `other`
+		let isPast = rawContact.isPast === true
+		let contactKey = `${typeValue}|${valueText.toLowerCase()}|${isPast}`
+
+		if(valueText == `` || seenKeys.has(contactKey)){
+			continue
+		}
+
+		seenKeys.add(contactKey)
+
+		cleanedContacts.push({
+			type : typeValue,
+			...(labelText == `` ? {} : { label : labelText }),
+			value : valueText,
+			...(isPast ? { isPast : true } : {})
+		})
+	}
+
+	if(cleanedContacts.length > 0){
+		person.contacts = cleanedContacts
+	} else {
+		delete person.contacts
+	}
+}
+
+// The entries of a person that are in use now or are past, each with its place in the saved list, because the pills on the profile find their entry by that place
+function getContactEntries(person, isPast) {
+	return (Array.isArray(person?.contacts) ? person.contacts : [])
+		.map((contact, index) => ({
+			...contact,
+			index : index
+		}))
+		.filter((contact) => (contact.isPast === true) == isPast)
+}
+
+// The way a value can be used, a link for a phone, an email address or a web address, and nothing for the rest, which are only copied, a link is only made when the value looks right, and only web addresses are ever opened, so a pasted javascript: text can never run
+function getContactWebAddress(value) {
+	let valueText = value.trim()
+	let addressText = ``
+
+	if(/\s/.test(valueText)){
+		return null
+	}
+
+	if(isWebAddress(valueText)){
+		addressText = valueText
+	} else if(/^[^\s@\/]+\.[a-z]{2,}(?:[\/?#:]\S*)?$/i.test(valueText)){
+		addressText = `https://${valueText}`
+	} else {
+		return null
+	}
+
+	try {
+		return new URL(addressText).href
+	} catch {
+		return null
+	}
+}
+
+function getContactDialText(value) {
+	let dialText = value.trim().replace(/[^\d+]/g, ``).replace(/(?!^)\+/g, ``)
+
+	return dialText.replace(/\D/g, ``).length >= 3 ? dialText : null
+}
+
+function getContactEmailAddress(value) {
+	let valueText = value.trim()
+
+	return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valueText) ? valueText : null
+}
+
+// What clicking the pill does, href is the link, isExternal opens a new tab, and hint is the tooltip, without a link the whole pill copies
+function getContactAction(contact) {
+	if(contact.type == `phone` && getContactDialText(contact.value)){
+		return {
+			href : `tel:${getContactDialText(contact.value)}`,
+			isExternal : false,
+			hint : `Call`
+		}
+	}
+
+	if(contact.type == `email` && getContactEmailAddress(contact.value)){
+		return {
+			href : `mailto:${getContactEmailAddress(contact.value)}`,
+			isExternal : false,
+			hint : `Send email`
+		}
+	}
+
+	if(contact.type == `social` && getContactWebAddress(contact.value)){
+		return {
+			href : getContactWebAddress(contact.value),
+			isExternal : true,
+			hint : `Open in a new tab`
+		}
+	}
+
+	return null
+}
+
+// One pill, a link with a small copy button beside it when the value can be used as a link, and a pill that copies when it can not, every piece of text is escaped, the entry is found again by its place in the list when it is clicked, so no value is ever put in an attribute that runs code
+function buildContactPillHtml(contact) {
+	let action = getContactAction(contact)
+	let typeLabel = contactTypeLabels[contact.type]
+	let prefixHtml = contact.label ? `<span class="prefix">${escapeHtml(contact.label)}</span>` : ``
+	let innerHtml = `${buildContactIconHtml(contact.type)}${prefixHtml}<span class="value">${escapeHtml(contact.value)}</span>`
+	let pastClass = contact.isPast ? ` past` : ``
+	let tipHtml = `<span class="copiedTip"></span>`
+
+	if(action){
+		let targetAttributes = action.isExternal ? ` target="_blank" rel="noopener noreferrer"` : ``
+
+		return `<span class="contactPill ${escapeHtml(contact.type)}${pastClass}" data-contact-index="${contact.index}"><a class="contactLink" href="${escapeHtml(action.href)}"${targetAttributes} title="${escapeHtml(`${typeLabel} \u00b7 ${action.hint}`)}">${innerHtml}</a><span class="contactCopy" title="Copy" onclick="copyContactFromPill(this)">${buildContactIconHtml(`copy`)}</span>${tipHtml}</span>`
+	}
+
+	return `<span class="contactPill ${escapeHtml(contact.type)}${pastClass} clickable" data-contact-index="${contact.index}" title="${escapeHtml(`${typeLabel} \u00b7 Click to copy`)}" onclick="copyContactFromPill(this)">${innerHtml}${tipHtml}</span>`
+}
+
+// Copies with the clipboard of the browser, and when that is not allowed, as on a page that is opened from a file, with a hidden text box, the answer says whether it worked
+async function copyTextToClipboard(text) {
+	try {
+		await navigator.clipboard.writeText(text)
+
+		return true
+	} catch {
+		// the clipboard of the browser is not allowed here, the older way below is tried
+	}
+
+	let textareaElement = document.createElement(`textarea`)
+	let didCopy = false
+
+	textareaElement.value = text
+	textareaElement.style.opacity = `0`
+	textareaElement.style.position = `fixed`
+
+	document.body.appendChild(textareaElement)
+
+	textareaElement.select()
+
+	try {
+		didCopy = document.execCommand(`copy`)
+	} catch {
+		didCopy = false
+	}
+
+	textareaElement.remove()
+
+	return didCopy
+}
+
+// The small tip over the pill, it goes away by itself, and a second copy while it is showing starts the time again
+function showContactTip(pillElement, tipText) {
+	let tipElement = pillElement.querySelector(`.copiedTip`)
+
+	if(!tipElement){
+		return
+	}
+
+	tipElement.textContent = tipText
+	tipElement.classList.add(`visible`)
+
+	clearTimeout(contactTipTimers.get(pillElement))
+
+	contactTipTimers.set(pillElement, setTimeout(() => tipElement.classList.remove(`visible`), contactTipMilliseconds))
+}
+
+async function copyContactFromPill(element) {
+	let pillElement = element.closest(`.contactPill`)
+	let contact = persons[activeHistory.at(-1)]?.contacts?.[Number(pillElement?.dataset.contactIndex)]
+
+	if(!contact){
+		return
+	}
+
+	showContactTip(pillElement, (await copyTextToClipboard(contact.value)) ? `Copied` : `Copy failed`)
+}
+
+function togglePastContacts() {
+	let personId = activeHistory.at(-1)
+
+	pastContactsPersonId = pastContactsPersonId === personId ? null : personId
+
+	renderPersonAbout()
+}
+
+// The pills go under the tags and above the note in the header island, a person with only a note or tags is drawn exactly as before, a person with contacts is never drawn as blank, so the island has its edge, and the past ones stay out of sight behind a muted toggle, when the person has no content at all the edit action says that contacts can be added too
+let originalRenderPersonAbout = renderPersonAbout
+
+renderPersonAbout = () => {
+	originalRenderPersonAbout()
+
+	let aboutElement = document.getElementById(`headerAbout`)
+	let personId = activeHistory.at(-1)
+	let person = persons[personId]
+
+	if(!person || isDirectoryOpen()){
+		return
+	}
+
+	let activeContacts = getContactEntries(person, false)
+	let pastContacts = getContactEntries(person, true)
+	let editElement = aboutElement.querySelector(`.aboutEdit`)
+
+	if(activeContacts.length == 0 && pastContacts.length == 0){
+		if(aboutElement.classList.contains(`blank`) && editElement){
+			editElement.innerHTML = `+ Tags, note &amp; contacts`
+		}
+
+		return
+	}
+
+	let arePastShown = pastContactsPersonId === personId && pastContacts.length > 0
+	let pastToggleHtml = pastContacts.length == 0 ? `` : `<span class="pastToggle" onclick="togglePastContacts()">${arePastShown ? `Hide past contacts` : `Past contacts (${pastContacts.length})`}</span>`
+	let pastHtml = arePastShown ? pastContacts.map(buildContactPillHtml).join(``) : ``
+
+	aboutElement.classList.remove(`blank`)
+
+	if(editElement && editElement.textContent.startsWith(`+`)){
+		editElement.textContent = `edit`
+	}
+
+	aboutElement.querySelector(`.top`)?.insertAdjacentHTML(`afterend`, `<div class="contacts">${activeContacts.map(buildContactPillHtml).join(``)}${pastToggleHtml}${pastHtml}</div>`)
+}
+
+// The rows of the edit dialog, each row is a type, a value, a remove cross, and under them a label and the Past box, the row at the end is always an empty one, as soon as it is typed into another empty one is added under it, the extra line of an empty row is hidden, and the cross is only there on a row with something in it
+function buildContactRowHtml(contact) {
+	let typeOptionsHtml = contactTypes
+		.map((contactType) => `<option value="${contactType}"${contactType == contact.type ? ` selected` : ``}>${escapeHtml(contactTypeLabels[contactType])}</option>`)
+		.join(``)
+	let isBlank = contact.value == ``
+
+	return `<div class="contactRow${isBlank ? ` blank` : ``}"><div class="main"><select class="type" aria-label="Type">${typeOptionsHtml}</select><input class="value" type="text" inputmode="${contactInputModes[contact.type]}" maxlength="${maxContactValueLength}" placeholder="${escapeHtml(contactValuePlaceholders[contact.type])}" value="${escapeHtml(contact.value)}" autocomplete="off" autocapitalize="off" spellcheck="false"><span class="remove" title="Remove" onclick="removeContactRow(this)">\u00d7</span></div><div class="options"><input class="label" type="text" maxlength="${maxContactLabelLength}" placeholder="${contact.type == `other` ? `Label (e.g. Fax)` : `Label (e.g. Work)`}" value="${escapeHtml(contact.label ?? ``)}" autocomplete="off"><label class="past"><input type="checkbox"${contact.isPast ? ` checked` : ``}>Past</label></div></div>`
+}
+
+function renderPersonContactRows(contacts) {
+	let lastType = contacts.at(-1)?.type ?? `phone`
+
+	document.getElementById(`personContactRows`).innerHTML = [
+		...contacts,
+		{
+			type : lastType,
+			value : ``
+		}
+	]
+		.map(buildContactRowHtml)
+		.join(``)
+}
+
+function getContactRowElements() {
+	return [...document.getElementById(`personContactRows`).querySelectorAll(`.contactRow`)]
+}
+
+// A type that is chosen changes what the value box asks for, the text that is already typed is kept
+function updateContactRowPlaceholders(rowElement) {
+	let typeValue = rowElement.querySelector(`.type`).value
+	let valueElement = rowElement.querySelector(`.value`)
+
+	valueElement.placeholder = contactValuePlaceholders[typeValue]
+	valueElement.inputMode = contactInputModes[typeValue]
+
+	rowElement.querySelector(`.label`).placeholder = typeValue == `other` ? `Label (e.g. Fax)` : `Label (e.g. Work)`
+}
+
+// The list always ends with one empty row, the new one starts with the type of the row before it, because people tend to enter several of a kind in a row, and an empty row that is left behind at the end is taken away when the cursor is not in it
+function ensureTrailingContactRow() {
+	let containerElement = document.getElementById(`personContactRows`)
+	let rowElements = getContactRowElements()
+	let lastRowElement = rowElements.at(-1)
+
+	if(!lastRowElement || !lastRowElement.classList.contains(`blank`)){
+		containerElement.insertAdjacentHTML(`beforeend`, buildContactRowHtml({
+			type : lastRowElement?.querySelector(`.type`).value ?? `phone`,
+			value : ``
+		}))
+
+		return
+	}
+
+	let previousRowElement = rowElements.at(-2)
+
+	if(previousRowElement && previousRowElement.classList.contains(`blank`) && !lastRowElement.contains(document.activeElement)){
+		lastRowElement.remove()
+	}
+}
+
+function handleContactRowInput(event) {
+	let rowElement = event.target.closest(`.contactRow`)
+
+	if(!rowElement){
+		return
+	}
+
+	if(event.target.classList.contains(`type`)){
+		updateContactRowPlaceholders(rowElement)
+	}
+
+	rowElement.classList.toggle(`blank`, rowElement.querySelector(`.value`).value.trim() == ``)
+
+	ensureTrailingContactRow()
+}
+
+// An empty row in the middle of the list is taken away when the cursor leaves it, the check waits a moment so the row that gets the cursor next is known
+function handleContactRowFocusOut(event) {
+	let rowElement = event.target.closest(`.contactRow`)
+
+	if(!rowElement){
+		return
+	}
+
+	setTimeout(() => {
+		if(!rowElement.isConnected || rowElement.contains(document.activeElement)){
+			return
+		}
+
+		let rowElements = getContactRowElements()
+
+		if(rowElement.classList.contains(`blank`) && rowElements.length > 1 && rowElement !== rowElements.at(-1)){
+			rowElement.remove()
+		}
+
+		ensureTrailingContactRow()
+	}, 0)
+}
+
+function removeContactRow(removeElement) {
+	removeElement.closest(`.contactRow`)?.remove()
+
+	ensureTrailingContactRow()
+}
+
+// What is in the rows, in the order of the rows, nothing is cleaned here, sanitizeContacts does that
+function readPersonContactRows() {
+	return getContactRowElements().map((rowElement) => ({
+		type : rowElement.querySelector(`.type`).value,
+		label : rowElement.querySelector(`.label`).value,
+		value : rowElement.querySelector(`.value`).value,
+		isPast : rowElement.querySelector(`.past>input`).checked
+	}))
+}
+
+let contactEditorElement = document.getElementById(`personContactRows`)
+
+contactEditorElement.addEventListener(`input`, handleContactRowInput)
+contactEditorElement.addEventListener(`change`, handleContactRowInput)
+contactEditorElement.addEventListener(`focusout`, handleContactRowFocusOut)
+
+// The edit dialog of the person opens with the rows of the person, nothing is changed until Save is pressed, and Save takes the rows before the dialog saves and draws the profile again, which is also what shows the new pills
+let originalOpenPersonDetails = openPersonDetails
+
+openPersonDetails = () => {
+	originalOpenPersonDetails()
+
+	let person = persons[personDetailsPersonId]
+
+	if(person){
+		renderPersonContactRows(person.contacts ?? [])
+	}
+}
+
+let originalSavePersonDetails = savePersonDetails
+
+savePersonDetails = (event) => {
+	let person = persons[personDetailsPersonId]
+
+	if(person){
+		person.contacts = readPersonContactRows()
+
+		sanitizeContacts(person)
+	}
+
+	originalSavePersonDetails(event)
+}
+
+// Phone numbers are searched by their digits as well, so 0412345678 finds 0412 345 678, the other types are searched as typed, the hashtag words of the tag search are not looked for here
+function isContactMatchingTerm(contact, term) {
+	let valueText = contact.value.toLowerCase()
+
+	if(valueText.includes(term)){
+		return true
+	}
+
+	if((contact.type == `phone` || contact.type == `other`) && /^[\d()+.\-]+$/.test(term) && term.replace(/\D/g, ``).length >= 3){
+		return valueText.replace(/\D/g, ``).includes(term.replace(/\D/g, ``))
+	}
+
+	return false
+}
+
+// A person is found by an active contact, a word is satisfied by the name or by a contact, so a name and a part of a number can be typed together, and at least one word has to come from a contact, a person who is found by name already keeps the place in the list and only gets the contacts that matched, the past contacts are not searched, only the main search box looks here, the dialogs of relations keep their own matching
+let previousFindPersonMatchesForContacts = findPersonMatches
+
+findPersonMatches = (terms) => {
+	let matches = previousFindPersonMatchesForContacts(terms)
+
+	if(!isMainSearchQuery(terms) || terms.some((term) => term.startsWith(`#`))){
+		return matches
+	}
+
+	let matchedIds = new Set(matches.map((match) => `${match.id}`))
+	let extraMatches = []
+
+	for(let [id, person] of Object.entries(persons)){
+		let activeContacts = getContactEntries(person, false)
+
+		if(activeContacts.length == 0){
+			continue
+		}
+
+		let matchedContacts = activeContacts.filter((contact) => terms.some((term) => isContactMatchingTerm(contact, term)))
+
+		if(matchedContacts.length == 0){
+			continue
+		}
+
+		if(matchedIds.has(id)){
+			let existingMatch = matches.find((match) => `${match.id}` == id)
+
+			existingMatch.matchedContacts = matchedContacts
+
+			continue
+		}
+
+		let preferredName = getPreferredName(person)
+		let nameTexts = [preferredName, ...(person.names?.variants ?? [])].map((name) => formatNameSearchText(name).toLowerCase())
+		let isEveryTermFound = terms.every((term) => nameTexts.some((nameText) => nameText.includes(term)) || activeContacts.some((contact) => isContactMatchingTerm(contact, term)))
+
+		if(!isEveryTermFound){
+			continue
+		}
+
+		extraMatches.push({
+			id : id,
+			text : formatNameTextWithBirth(preferredName),
+			isPreferred : true,
+			label : getNameLabel(person),
+			matchedTags : [],
+			matchedContacts : matchedContacts
+		})
+	}
+
+	return [...matches, ...extraMatches].sort((firstMatch, secondMatch) => firstMatch.text.localeCompare(secondMatch.text))
+}
+
+// The contacts that matched are lines of their own at the bottom of the result, in the muted small style of the kind line, with the typed words marked, a result with no matching contact is drawn exactly as before
+let previousBuildSearchResultHtmlForContacts = buildSearchResultHtml
+
+buildSearchResultHtml = (match, terms) => {
+	let resultHtml = previousBuildSearchResultHtmlForContacts(match, terms)
+
+	if(!match.matchedContacts || match.matchedContacts.length == 0){
+		return resultHtml
+	}
+
+	let contactsHtml = match.matchedContacts
+		.map((contact) => `<div class="contactMatch">${buildContactIconHtml(contact.type)}<span class="value">${buildHighlightHtml(contact.value, terms)}</span></div>`)
+		.join(``)
+
+	return resultHtml.replace(/<\/div>$/, `${contactsHtml}</div>`)
+}
+
+// An import and the start clean the contacts of every person first, so a hand-edited file can not break the page
+let originalApplyImportForContacts = applyImport
+
+applyImport = (data) => {
+	Object.values(data.persons).forEach(sanitizeContacts)
+
+	originalApplyImportForContacts(data)
+}
+
+let originalStartAppForContacts = startApp
+
+startApp = () => {
+	Object.values(persons).forEach(sanitizeContacts)
+
+	originalStartAppForContacts()
+}
+
+// The cause of death of a person, one optional line of text kept on the person as causeOfDeath, this part wraps startApp and applyImport, so it comes before the app starts, the line is typed in the dialog of the death date, shown under the death date on the profile, searched, checked by the audit when there is a cause and no death date, and printed only when the print dialog says so, a person with no cause has no property at all, so the saved data and the export are the same as before, and the line is saved with the rest of the person, so it is in the export and comes back with an import
+
+let maxCauseOfDeathLength = 200
+
+// One line, whatever was typed or pasted into it, with the spaces made one and cut off at the longest allowed
+function cleanCauseOfDeath(text) {
+	return `${text ?? ``}`
+		.replace(/\s+/g, ` `)
+		.trim()
+		.slice(0, maxCauseOfDeathLength)
+		.trim()
+}
+
+// Makes the cause of a person safe, a cause that is not text or is empty is taken away, the cleaning can be done again and changes nothing the second time, so it is done on every start and import
+function sanitizeCauseOfDeath(person) {
+	let causeText = typeof person.causeOfDeath == `string` ? cleanCauseOfDeath(person.causeOfDeath) : ``
+
+	if(causeText == ``){
+		delete person.causeOfDeath
+	} else {
+		person.causeOfDeath = causeText
+	}
+}
+
+let originalApplyImportForCause = applyImport
+
+applyImport = (data) => {
+	Object.values(data.persons).forEach(sanitizeCauseOfDeath)
+
+	originalApplyImportForCause(data)
+}
+
+let originalStartAppForCause = startApp
+
+startApp = () => {
+	Object.values(persons).forEach(sanitizeCauseOfDeath)
+
+	originalStartAppForCause()
+}
+
+// The cause is under the death date in the header, in fine grey text, clicking it opens the dialog of the death date, where it is typed, a person with a cause and no death date still shows it, under the other dates, and the audit says what is missing
+let originalBuildLifespanHtmlForCause = buildLifespanHtml
+
+buildLifespanHtml = (person) => {
+	let causeText = person.causeOfDeath ?? ``
+
+	return `${originalBuildLifespanHtmlForCause(person)}${causeText == `` ? `` : `<span class="causeOfDeath" onclick="editDeath()" title="Cause of death">${escapeHtml(causeText)}</span>`}`
+}
+
+// The box for the cause is in the dialog of the dates, under the boxes of the date, and is only there on the death side, it is filled when the dialog opens, and what is typed is only kept when Save works, a date that is wrong keeps the dialog open and the cause as it was
+let originalShowDateKindForCause = showDateKind
+
+showDateKind = (kind) => {
+	originalShowDateKindForCause(kind)
+
+	document.getElementById(`dateCauseOfDeath`).hidden = kind == `birth`
+}
+
+let originalEditDateForCause = editDate
+
+editDate = (kind) => {
+	originalEditDateForCause(kind)
+
+	document.getElementById(`dateCauseOfDeath`).value = persons[activeHistory.at(-1)]?.causeOfDeath ?? ``
+}
+
+let originalSaveDateForCause = saveDate
+
+saveDate = (event) => {
+	let person = persons[activeHistory.at(-1)]
+	let previousCause = person?.causeOfDeath
+
+	if(person){
+		person.causeOfDeath = document.getElementById(`dateCauseOfDeath`).value
+
+		sanitizeCauseOfDeath(person)
+	}
+
+	originalSaveDateForCause(event)
+
+	if(person && document.getElementById(`dateDialog`).open){
+		if(previousCause === undefined){
+			delete person.causeOfDeath
+		} else {
+			person.causeOfDeath = previousCause
+		}
+	}
+}
+
+// A person is found by their cause of death, a word is satisfied by the name or by the cause, so a name and a cause can be typed together, and at least one word has to come from the cause, a person who is found by name already keeps the place in the list and only gets the cause that matched, only the main search box looks here
+let previousFindPersonMatchesForCause = findPersonMatches
+
+findPersonMatches = (terms) => {
+	let matches = previousFindPersonMatchesForCause(terms)
+
+	if(!isMainSearchQuery(terms) || terms.some((term) => term.startsWith(`#`))){
+		return matches
+	}
+
+	let normalizedTerms = terms.map(normalizeNameText)
+	let matchedIds = new Set(matches.map((match) => `${match.id}`))
+	let extraMatches = []
+
+	for(let [id, person] of Object.entries(persons)){
+		if(!person.causeOfDeath){
+			continue
+		}
+
+		let causeKey = normalizeNameText(person.causeOfDeath)
+
+		if(!normalizedTerms.some((term) => causeKey.includes(term))){
+			continue
+		}
+
+		if(matchedIds.has(id)){
+			matches.find((match) => `${match.id}` == id).matchedCause = person.causeOfDeath
+
+			continue
+		}
+
+		let preferredName = getPreferredName(person)
+		let nameKeys = [preferredName, ...(person.names?.variants ?? [])].map((name) => normalizeNameText(formatNameSearchText(name)))
+
+		if(!normalizedTerms.every((term) => causeKey.includes(term) || nameKeys.some((nameKey) => nameKey.includes(term)))){
+			continue
+		}
+
+		extraMatches.push({
+			id : id,
+			text : formatNameTextWithBirth(preferredName),
+			isPreferred : true,
+			label : getNameLabel(person),
+			matchedTags : [],
+			matchedCause : person.causeOfDeath
+		})
+	}
+
+	return [...matches, ...extraMatches].sort((firstMatch, secondMatch) => firstMatch.text.localeCompare(secondMatch.text))
+}
+
+// The cause that matched is a line of its own at the bottom of the result, in the muted small style, with the typed words marked, a result that did not match by its cause is drawn exactly as before
+let previousBuildSearchResultHtmlForCause = buildSearchResultHtml
+
+buildSearchResultHtml = (match, terms) => {
+	let resultHtml = previousBuildSearchResultHtmlForCause(match, terms)
+
+	if(!match.matchedCause){
+		return resultHtml
+	}
+
+	return resultHtml.replace(/<\/div>$/, () => `<div class="causeMatch">Cause of death: ${buildHighlightHtml(match.matchedCause, terms)}</div></div>`)
+}
+
+// Everybody who has a cause of death and no death date at all, the audit lists them next to the other missing dates, clicking the row opens the person, to fill in the date or to look at the cause again
+function getAuditCauseWithoutDeathItems() {
+	return Object.entries(persons)
+		.filter(([personId, person]) => person.causeOfDeath && getPreferredDate(person, `death`) == null)
+		.map(([personId, person]) => buildAuditItem(personId, `causeWithoutDeath`, `A cause of death is recorded (${person.causeOfDeath}), but there is no death date.`))
+}
+
+auditCategories.splice(2, 0, {
+	key : `causeWithoutDeath`,
+	label : `Cause without death date`
+})
+
+let originalScanDatabaseAuditForCause = scanDatabaseAudit
+
+scanDatabaseAudit = () => [...originalScanDatabaseAuditForCause(), ...getAuditCauseWithoutDeathItems()]
+	.sort((firstItem, secondItem) => getAuditCategoryIndex(firstItem) - getAuditCategoryIndex(secondItem) || getNameLabel(persons[firstItem.personId]).localeCompare(getNameLabel(persons[secondItem.personId])))
+
+// The birth name and the years of a person, written as (née Brown) and as 1842–1910 behind the name wherever people are listed or mentioned, the years are muted, in the same style as the birth name, and are written 1842\u20131910, with the side that is not known left empty, and nothing when neither is known, so two people with the same name can be told apart, they are only there in lists that can be clicked and in pickers, not in the timeline, which has the years in its bars, and not in the directory, which has its own line of years, but only when the birth name is not the family name, which is what hasDistinctBirthName of the page decides, the wrappers that put it there are put on by installNameCueWrappers, which relations.js calls once every file has been read, the cue is a muted italic span with the class birthNameCue, in the places where only plain text can be shown it is plain text in the same words
+
+// The words of the cue for a person, nothing when the birth name is empty or the same as the family name
+function getBirthNameCueText(person) {
+	let name = person ? getPreferredName(person) : null
+
+	return name && hasDistinctBirthName(name) ? `n\u00e9e ${name.birthName}` : ``
+}
+
+// The cue as html, with the birth name escaped, nothing when there is no cue
+function buildBirthNameCueHtml(person) {
+	let cueText = getBirthNameCueText(person)
+
+	return cueText == `` ? `` : `<span class="birthNameCue">(${escapeHtml(cueText)})</span>`
+}
+
+// The years of a person for the cue, always the birth year and the death year with a dash between them, as 1842\u20131910, and the side that is not known is left empty, 1954\u2013 when only the birth year is known and \u20131899 when only the death year is known, and nothing at all when neither year is known
+function getLifespanCueText(person) {
+	let birthYear = person ? getPreferredDate(person, `birth`)?.year : null
+	let deathYear = person ? getPreferredDate(person, `death`)?.year : null
+
+	return birthYear == null && deathYear == null ? `` : `${birthYear ?? ``}\u2013${deathYear ?? ``}`
+}
+
+// The years as html, a muted span, nothing when there are no years
+function buildLifespanCueHtml(person) {
+	let lifespanText = getLifespanCueText(person)
+
+	return lifespanText == `` ? `` : `<span class="lifespanCue">${escapeHtml(lifespanText)}</span>`
+}
+
+// Everything that follows a name in a list of people, the birth name and then the years
+function buildPersonCueHtml(person) {
+	return `${buildBirthNameCueHtml(person)}${buildLifespanCueHtml(person)}`
+}
+
+// In text that is drawn by buildHighlightHtml the years follow the name and the birth name after this separator, the form of the years is fixed, so the text can be taken apart again
+let lifespanTextSeparator = ` \u00b7 `
+
+// Puts the extensions on that wrap functions of every file, the years and the birth names behind the names of people, the wrapped functions are spread over scripts.js, relations.js, places.js and timeline.js, which are all read before this is called, from the last lines of relations.js, just before the app starts, so the first drawing already has them
+function installNameCueWrappers() {
+	// A relative of the relations lists, the cue follows the name, a relative who is only written as text has no birth name
+	let originalBuildRelationEntryHtml = buildRelationEntryHtml
+
+	buildRelationEntryHtml = (ownerId, role, entry) => {
+		let entryHtml = originalBuildRelationEntryHtml(ownerId, role, entry)
+		let cueHtml = entry.personId == null ? `` : buildPersonCueHtml(persons[entry.personId])
+
+		return cueHtml == `` ? entryHtml : entryHtml.replace(/<span class="text">[^<]*<\/span>/, (nameHtml) => `${nameHtml}${cueHtml}`)
+	}
+
+	// The people of the search results and of every list of choices come from findPersonMatches, a person whose text does not show the birth name yet gets it behind the name, and then the years, and the text of the search results and the pickers is drawn by buildHighlightHtml, which draws the birth name and the years at the end of the text in the muted style and highlights only the name before them
+	let previousFindPersonMatches = findPersonMatches
+
+	findPersonMatches = (terms) => previousFindPersonMatches(terms).map((match) => {
+		let person = persons[Number(match.id)]
+		let cueText = getBirthNameCueText(person)
+		let lifespanText = getLifespanCueText(person)
+		let text = match.text
+
+		if(cueText != `` && !text.includes(`(n\u00e9e `)){
+			text = `${text} (${cueText})`
+		}
+
+		if(lifespanText != `` && !text.includes(lifespanTextSeparator)){
+			text = `${text}${lifespanTextSeparator}${lifespanText}`
+		}
+
+		return text == match.text ? match : {
+			...match,
+			text : text
+		}
+	})
+
+	let originalBuildHighlightHtml = buildHighlightHtml
+
+	buildHighlightHtml = (text, terms) => {
+		let cueMatch = /^(.*?)( \(n\u00e9e [^)]*\))?( \u00b7 (?:\d{1,4}\u2013\d{0,4}|\u2013\d{1,4}))?$/.exec(text)
+
+		if(!cueMatch || (!cueMatch[2] && !cueMatch[3])){
+			return originalBuildHighlightHtml(text, terms)
+		}
+
+		return `${originalBuildHighlightHtml(cueMatch[1], terms)}${cueMatch[2] ? `<span class="birthNameCue">${escapeHtml(cueMatch[2].trim())}</span>` : ``}${cueMatch[3] ? `<span class="lifespanCue">${escapeHtml(cueMatch[3].slice(lifespanTextSeparator.length))}</span>` : ``}`
+	}
+
+	// The names of the family timeline are plain text, so the cue there is plain text too, in the same words, on the screen and on paper
+	let originalGetTimelineFamilyEntries = getTimelineFamilyEntries
+
+	getTimelineFamilyEntries = (personId) => originalGetTimelineFamilyEntries(personId).map((entry) => {
+		let cueText = getBirthNameCueText(persons[Number(entry.personId)])
+
+		return cueText == `` || entry.name.includes(`(${cueText})`) ? entry : {
+			...entry,
+			name : `${entry.name} (${cueText})`
+		}
+	})
+
+	// The relations dialog is drawn by functions that set the html of their lists, so the cue is added to the rows after they have drawn, the entries of the side on show get it behind the name, the heading of the sources of the selected entry gets it behind the name, and so does the chosen other parent, the picker of the other parent already goes through the search text above
+	let originalRenderRelationsEntries = renderRelationsEntries
+
+	renderRelationsEntries = () => {
+		originalRenderRelationsEntries()
+
+		let entries = getRelationsDraftEntries()
+
+		document.querySelectorAll(`#relationsEntries>.entry`).forEach((rowElement, index) => {
+			let entry = entries[index]
+
+			if(entry && entry.personId != null){
+				rowElement.querySelector(`.text`)?.insertAdjacentHTML(`beforeend`, buildPersonCueHtml(persons[entry.personId]))
+			}
+		})
+	}
+
+	let originalRenderRelationsEditor = renderRelationsEditor
+
+	renderRelationsEditor = () => {
+		originalRenderRelationsEditor()
+
+		let entry = getSelectedRelationsEntry()
+
+		if(entry && entry.personId != null){
+			document.querySelector(`#relationsVariants>.heading>span`)?.insertAdjacentHTML(`beforeend`, buildPersonCueHtml(persons[entry.personId]))
+		}
+	}
+
+	let originalRenderCoParentField = renderCoParentField
+
+	renderCoParentField = () => {
+		originalRenderCoParentField()
+
+		let coParent = getSelectedCoParentChild()?.coParent
+
+		if(coParent && coParent.personId != null){
+			document.querySelector(`#relationsCoParentSelected .text`)?.insertAdjacentHTML(`beforeend`, buildPersonCueHtml(persons[coParent.personId]))
+		}
+	}
+
+	// The line under a source of the relations dialog is the page's own line with what it works out, such as the dates of a marriage, drawn from the source without its note, and under it every source of the note on a line of its own, with mentions and web addresses drawn like every other source, so no source ever shares the line of the dates
+	let originalBuildRelationVariantExtraHtml = buildRelationVariantExtraHtml
+
+	buildRelationVariantExtraHtml = (variant) => {
+		let detailHtml = originalBuildRelationVariantExtraHtml({
+			...variant,
+			note : null,
+			links : []
+		})
+		let hasSources = typeof variant.note == `string` && variant.note.trim() != ``
+
+		return `${detailHtml}${hasSources ? `<span class="extra sourceList">${buildNoteHtml(variant.note)}</span>` : ``}`
+	}
+
+	// A birth that was never entered is drawn like a death that is known to exist but has no date, as a question mark and not as a dash, the date is the blank date of the page, so the click still opens the birth dialog
+	let originalBuildDateHtml = buildDateHtml
+
+	buildDateHtml = (labelText, date, clickText) => originalBuildDateHtml(labelText, labelText == `birth` && !date ? getBlankDate() : date, clickText)
+
+	// The person chosen in the dialog that adds a relation, and the other parent chosen there, get their years too, the cue is added after the dialog has drawn the chosen person, a person who is new or only text has none
+	let originalRenderAddRelationTarget = renderAddRelationTarget
+
+	renderAddRelationTarget = () => {
+		originalRenderAddRelationTarget()
+
+		let target = addRelationDraft.target
+
+		if(target && target.personId !== undefined && persons[target.personId]){
+			document.querySelector(`#addRelationSelected .text`)?.insertAdjacentHTML(`beforeend`, buildPersonCueHtml(persons[target.personId]))
+		}
+	}
+
+	let originalRenderAddCoParent = renderAddCoParent
+
+	renderAddCoParent = () => {
+		originalRenderAddCoParent()
+
+		let coParent = addRelationDraft.coParent
+
+		if(coParent && coParent.personId !== undefined && persons[coParent.personId]){
+			document.querySelector(`#addCoParentSelected .text`)?.insertAdjacentHTML(`beforeend`, buildPersonCueHtml(persons[coParent.personId]))
+		}
+	}
+
+	// A cross-reference under a birth name in the directory gets the line of years of the directory, in the style of the rows of the people, the rows of the people already have it
+	let originalBuildDirectoryReferenceHtml = buildDirectoryReferenceHtml
+
+	buildDirectoryReferenceHtml = (entry) => originalBuildDirectoryReferenceHtml(entry).replace(/<\/span><\/span><\/div>$/, () => `</span><span class="lifespan">${escapeHtml(getDirectoryLifespanText(entry.person))}</span></span></div>`)
 }

@@ -4,22 +4,9 @@
 		<link rel="icon"href="icon.svg">
 		<title>Relation Index</title>
 
-		<link rel="stylesheet"type="text/css"href="styles.css">
-		<!-- tags.css is read after styles.css because it changes the height of the header island and sits on top of the search results and the directory -->
-		<link rel="stylesheet"type="text/css"href="tags.css">
-		<!-- contacts.css is read after tags.css because it widens the edit dialog of tags.css and sits on top of the header island and the search results -->
-		<link rel="stylesheet"type="text/css"href="contacts.css">
-		<!-- constellation.css styles the family constellation at the top of the directory -->
-		<link rel="stylesheet"type="text/css"href="constellation.css">
-		<!-- causeofdeath.css styles the cause of death under the death date and its line in the search results -->
-		<link rel="stylesheet"type="text/css"href="causeofdeath.css">
-		<!-- headerheight.css is read after every file that puts something in the header, it gives the header one height, whatever is in it, and lets what does not fit scroll inside it -->
-		<link rel="stylesheet"type="text/css"href="headerheight.css">
-		<!-- the map library is read from a CDN, its stylesheet has to come before placemap.css, which styles the map button, the map dialog and the place dialog, and which puts its own rules on top of those of the library -->
+		<!-- the map library is read from a CDN, its stylesheet comes before styles.css, which styles the map button, the map dialog and the place dialog, and which puts its own rules on top of those of the library -->
 		<link rel="stylesheet"type="text/css"href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"crossorigin="">
-		<link rel="stylesheet"type="text/css"href="placemap.css">
-		<!-- print.css holds the print button, its dialog and the whole paper layout, which only shows when printing -->
-		<link rel="stylesheet"type="text/css"href="print.css">
+		<link rel="stylesheet"type="text/css"href="styles.css">
 	</head>
 	<body>
 		<div id="toolbar">
@@ -410,27 +397,11 @@
 				<div class="mapLegend" id="mapLegend" hidden></div>
 			</div>
 		</dialog>
-		<script src="places.js"></script>
 	</body>
+	<!-- the four scripts are read in this order, scripts.js first, because it holds the core, the tags, the sources, the print dossier, the contacts, the cause of death and the names, and the files after it wrap functions of it and of each other, timeline.js has the functions only, Leaflet is read just before places.js, which holds the map, and relations.js is read last, because its last lines put on the extensions that wrap functions of every file and then start the app -->
 	<script type="text/javascript"src="scripts.js"></script>
-	<!-- timeline.js is read before relations.js because relations.js starts the app when it is read, and the first drawing of the remembered person already needs the timeline -->
 	<script type="text/javascript"src="timeline.js"></script>
-	<!-- tags.js is read before relations.js for the same reason, it wraps startApp, viewPerson, the search and the directory of scripts.js, so it has to be read after scripts.js -->
-	<script type="text/javascript"src="tags.js"></script>
-	<!-- sources.js is read after tags.js, it makes the note of a person and the source of a relation, a place and a life event take @mentions, and it draws the source of every entry -->
-	<script type="text/javascript"src="sources.js"></script>
-	<!-- print.js is read after tags.js because the dossier uses its tag pills and note helpers, nothing in it runs until a key or a button asks for it -->
-	<script type="text/javascript"src="print.js"></script>
-	<!-- contacts.js is read after tags.js and print.js and before relations.js, it wraps the header, the edit dialog and the search of tags.js, and startApp and applyImport of scripts.js, so it has to be read before relations.js starts the app -->
-	<script type="text/javascript"src="contacts.js"></script>
-	<!-- causeofdeath.js is read after contacts.js and before relations.js, it wraps the same functions of tags.js and scripts.js, startApp and applyImport, so it has to be read before relations.js starts the app -->
-	<script type="text/javascript"src="causeofdeath.js"></script>
-	<!-- constellation.js is read after contacts.js and before relations.js, it wraps renderDirectory, openDirectory, setDirectoryVisible and getDirectoryGroups, which tags.js already wrapped, so it filters on top of the tag filter -->
-	<script type="text/javascript"src="constellation.js"></script>
-	<!-- Leaflet is read from the CDN just before placemap.js, which wraps the export and the import to carry the positions of places, and which says so in the dialog when Leaflet could not be read -->
 	<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"crossorigin=""></script>
-	<script type="text/javascript"src="placemap.js"></script>
+	<script type="text/javascript"src="places.js"></script>
 	<script type="text/javascript"src="relations.js"></script>
-	<!-- names.js is read after relations.js because it wraps functions of that file, it puts the birth name cue behind the names of the lists, the pickers, the mentions and the dialogs, and it draws the person on screen again because relations.js already started the app -->
-	<script type="text/javascript"src="names.js"></script>
 </html>
