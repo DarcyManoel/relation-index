@@ -388,7 +388,8 @@ function getPlaceDraftIssue(entry) {
 
 // An entry with nothing in it at all is not a place, so it is left out when the dialog is saved, which is what happens to the empty entry that the dialog opens with
 function isPlaceDraftBlank(entry) {
-	return entry.name.trim() == `` && entry.fromYearText == `` && entry.toYearText == `` && entry.note.trim() == `` && entry.links.length == 0
+	// A note that is only the session source, filled in by the dialog, does not make an entry that has nothing else into a place
+	return entry.name.trim() == `` && entry.fromYearText == `` && entry.toYearText == `` && (entry.note.trim() == `` || (isEditMode && entry.note.trim() == sessionSourceText)) && entry.links.length == 0
 }
 
 function showPlacesIssue(issue) {
@@ -400,7 +401,7 @@ function openPlacesDialog(selectedIndex = 0) {
 	let personId = activeHistory.at(-1)
 	let person = persons[personId]
 
-	if(!person){
+	if(!isEditMode || !person){
 		return
 	}
 
@@ -456,6 +457,7 @@ function fillPlacesForm() {
 	document.getElementById(`placeToYear`).value = entry?.toYearText ?? ``
 	document.getElementById(`placeNote`).value = entry?.note ?? ``
 
+	fillEmptySourceField(`placeNote`)
 	updatePlaceYearInputs()
 }
 
@@ -677,6 +679,7 @@ function removePlaceEntry(event, index) {
 // The empty entries are left out, an entry that is not valid stays open, is selected and says why, otherwise the places are written to the person, saved, which counts as a change for the backup note, and the page is drawn again
 function savePlaces(event) {
 	event.preventDefault()
+	fillEmptySourceField(`placeNote`)
 	syncPlaceFromForm()
 
 	let person = persons[placesDraft.personId]
@@ -1093,6 +1096,10 @@ function closePlaceRename() {
 
 // Opens or closes the rename box under the people, it starts with the name of the place, with the names of the other places to choose from when it is a merge, and the choice of sub-places is only there for a place that has some
 function togglePlaceRename() {
+	if(!isEditMode){
+		return
+	}
+
 	let renameElement = document.getElementById(`placeRename`)
 
 	if(!renameElement.hidden){
@@ -1973,6 +1980,10 @@ function viewPlaceOnMap() {
 }
 
 function pinPlaceOnMap() {
+	if(!isEditMode){
+		return
+	}
+
 	openMapDialog({
 		placeName : placeConnectionsState.name,
 		pinPlacement : true

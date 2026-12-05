@@ -1905,6 +1905,8 @@ function fillDateForm(date) {
 	document.getElementById(`dateYear`).value = date?.year ?? ``
 	document.getElementById(`dateNote`).value = date?.note ?? ``
 
+	fillEmptySourceField(`dateNote`)
+
 	renderDynamicLinks(`dateLinks`, date?.links ?? [], () => updateDateDialog())
 	clearDateIssue()
 }
@@ -2349,6 +2351,8 @@ function fillNameForm(name) {
 	document.getElementById(`nameBirthName`).value = name?.birthName ?? ``
 	document.getElementById(`nameNote`).value = name?.note ?? ``
 
+	fillEmptySourceField(`nameNote`)
+
 	renderDynamicLinks(`nameLinks`, name?.links ?? [], () => updateNameDialog())
 	clearNameIssue()
 }
@@ -2600,6 +2604,8 @@ function readGenderForm() {
 function fillGenderForm(gender) {
 	document.getElementById(`genderValue`).value = gender?.value ?? ``
 	document.getElementById(`genderNote`).value = gender?.note ?? ``
+
+	fillEmptySourceField(`genderNote`)
 
 	renderDynamicLinks(`genderLinks`, gender?.links ?? [], () => updateGenderDialog())
 	renderGenderValueChoices()
@@ -4264,7 +4270,7 @@ document.getElementById(`newPersonDialog`).addEventListener(`close`, () => {
 	}
 })
 
-// A source field is a list of boxes, one source in each, as soon as the last box has text another empty box is added under it, so every source of an item is a box of its own, the box that is in the page stays the first box, and its value is the whole list, the sources joined with a line of three dashes, which is also how the list is saved, so the dialogs keep reading and writing one text, a box that is emptied is removed when it loses the focus, and the last box is always the empty one, a source list is made for the sources of names, dates, gender, relations, places and life events, the note of a person is one text
+// A source field is the text box that is in the page, always kept empty at the top of the island of the sources, with the sources that were entered under it as compact rows, a source is entered with Enter or when the box is left, and a row gets its own box again while it is being edited, only until the box is left, nothing about that is saved
 let sourceSeparator = `\n---\n`
 
 function getSourceSegment(editor) {
@@ -4276,93 +4282,141 @@ function normalizeSourceKey(sourceText) {
 	return sourceText.trim().toLowerCase().replace(/\s+/g, ` `).replace(/\/+$/, ``)
 }
 
-// A box is a repeat when a box before it holds the same source, it is marked at once, it is left out of the saved text, and it is removed when the cursor leaves it
-function isSourceBoxRepeat(list, index) {
-	let sourceKey = normalizeSourceKey(getSourceSegment(list.editors[index]))
-
-	return sourceKey != `` && list.editors.slice(0, index).some((editor) => normalizeSourceKey(getSourceSegment(editor)) == sourceKey)
+function removeRepeatedSources(sources) {
+	return sources.filter((source, index) => source.trim() != `` && sources.findIndex((otherSource) => normalizeSourceKey(otherSource) == normalizeSourceKey(source)) == index)
 }
 
-function markRepeatedSources(list) {
-	list.editors.forEach((editor, index) => {
-		let isRepeat = isSourceBoxRepeat(list, index)
+// The text of a row, a mention is the name of the person without a link, so a click in the dialog never leaves it, and a web address inside the text is a link
+function buildSourceEntryTextHtml(storedText) {
+	let html = ``
+	let position = 0
 
-		editor.textareaElement.classList.toggle(`repeat`, isRepeat)
-		editor.textareaElement.title = isRepeat ? `This source is already listed, it will not be kept` : ``
-	})
-}
+	for(let match of storedText.matchAll(/@\[(\d+)(?:\|([^\]]*))?\]|https?:\/\/[^\s<>"']+/gi)){
+		html += escapeHtml(storedText.slice(position, match.index))
+		position = match.index + match[0].length
 
-// Makes the list end with exactly one empty box, a box is added when the last one has text, and empty boxes after the first empty one are removed
-function refreshSourceList(list) {
-	if(getSourceSegment(list.editors.at(-1)).trim() != ``){
-		createSourceBox(list)
-	}
+		if(match[1] !== undefined){
+			html += `<span class="mention">@${escapeHtml(persons[Number(match[1])] ? formatMentionName(persons[Number(match[1])]) : match[2] || `Unknown person`)}</span>`
+		} else {
+			let url = trimNoteUrl(match[0])
 
-	while(list.editors.length > 1 && getSourceSegment(list.editors.at(-1)).trim() == `` && getSourceSegment(list.editors.at(-2)).trim() == `` && document.activeElement !== list.editors.at(-1).textareaElement){
-		removeSourceBox(list, list.editors.length - 1)
-	}
-
-	markRepeatedSources(list)
-}
-
-function removeSourceBox(list, index) {
-	let editor = list.editors[index]
-
-	editor.textareaElement.remove()
-	editor.suggestionsElement.remove()
-
-	list.editors.splice(index, 1)
-}
-
-// An empty box in the middle of the list is taken away when the cursor leaves it
-function trimSourceList(list) {
-	for(let index = list.editors.length - 1; index > 0; index--){
-		let isLastBox = index == list.editors.length - 1
-		let isEmpty = getSourceSegment(list.editors[index]).trim() == ``
-
-		if(((isEmpty && !isLastBox) || (!isEmpty && isSourceBoxRepeat(list, index))) && document.activeElement !== list.editors[index].textareaElement){
-			removeSourceBox(list, index)
+			position = match.index + url.length
+			html += url == `` ? `` : buildPersonAboutLinkHtml(url)
 		}
 	}
 
-	refreshSourceList(list)
+	return `${html}${escapeHtml(storedText.slice(position))}`
 }
 
-function createSourceBox(list) {
+// A row of one web address is its address without the https:// as a link, and the whole address in small grey letters under it, any other source is its text, with the mentions as names
+function buildSourceEntryHtml(sourceText, index) {
+	let trimmedText = sourceText.trim()
+	let isAddress = isWebAddress(trimmedText) && !/\s/.test(trimmedText)
+	let bodyHtml = isAddress
+		? `<a class="title" href="${escapeHtml(trimmedText)}" target="_blank" rel="noopener noreferrer">${escapeHtml(trimmedText.replace(/^https?:\/\/(?:www\.)?/i, ``).replace(/\/+$/, ``))}</a><div class="full" title="${escapeHtml(trimmedText)}">${escapeHtml(trimmedText)}</div>`
+		: `<div class="title text">${buildSourceEntryTextHtml(trimmedText)}</div>`
+
+	return `<div class="sourceEntry" data-index="${index}"><div class="body">${bodyHtml}</div><button type="button" class="edit" title="Edit this source">Edit</button></div>`
+}
+
+function renderSourceEntries(list) {
+	list.entriesElement.innerHTML = list.sources.map(buildSourceEntryHtml).join(``)
+	list.entriesElement.classList.toggle(`locked`, list.primaryElement.disabled)
+}
+
+// Tells the dialog that the sources changed, the dialog reads them from the box that is in the page
+function notifySourceChange(list) {
+	list.primaryElement.dispatchEvent(new Event(`input`, {
+		bubbles : true
+	}))
+}
+
+// What was typed in the box that is in the page becomes the newest row, a source that is already in the list is not added a second time, and the box is empty again
+function commitSourceDraft(list) {
+	let editor = list.editors[0]
+	let draftText = getSourceSegment(editor).trim()
+
+	if(draftText == ``){
+		return
+	}
+
+	list.sources = removeRepeatedSources([draftText, ...list.sources])
+
+	textareaValueDescriptor.set.call(list.primaryElement, ``)
+
+	editor.mentions = []
+
+	renderSourceEntries(list)
+	notifySourceChange(list)
+}
+
+// A row becomes a box with its source in it until the box is left, Enter and leaving the box keep the change, an empty box takes the source away, and Escape leaves the row as it was
+function startSourceEntryEdit(list, index) {
+	let entryElement = list.entriesElement.querySelector(`.sourceEntry[data-index="${index}"]`)
+
+	if(!entryElement || list.primaryElement.disabled){
+		return
+	}
+
 	let boxElement = document.createElement(`textarea`)
 
 	boxElement.rows = 2
-	boxElement.placeholder = `Another source (optional)`
 	boxElement.autocomplete = `off`
-	boxElement.disabled = list.primaryElement.disabled
 
-	list.editors.at(-1).suggestionsElement.insertAdjacentElement(`afterend`, boxElement)
-
+	entryElement.replaceChildren(boxElement)
 	attachSourceMentions(boxElement)
 
-	list.editors.push(sourceEditors.get(boxElement))
+	let editor = sourceEditors.get(boxElement)
+	let isFinished = false
 
-	boxElement.addEventListener(`input`, () => refreshSourceList(list))
-	boxElement.addEventListener(`blur`, () => trimSourceList(list))
+	textareaValueDescriptor.set.call(boxElement, convertSourceToDraft(editor, list.sources[index]))
+
+	let finishEdit = (isKept) => {
+		if(isFinished){
+			return
+		}
+
+		isFinished = true
+
+		let editedText = getSourceSegment(editor).trim()
+
+		if(isKept){
+			list.sources = removeRepeatedSources(list.sources.flatMap((source, sourceIndex) => sourceIndex == index ? [editedText] : [source]))
+		}
+
+		renderSourceEntries(list)
+		notifySourceChange(list)
+	}
+
+	boxElement.addEventListener(`keydown`, (event) => {
+		if(event.defaultPrevented){
+			return
+		}
+
+		if(event.key == `Enter` && !event.shiftKey){
+			event.preventDefault()
+			finishEdit(true)
+		} else if(event.key == `Escape`){
+			event.preventDefault()
+			event.stopPropagation()
+			finishEdit(false)
+		}
+	})
+	boxElement.addEventListener(`blur`, () => finishEdit(true))
+
+	boxElement.focus()
+	boxElement.setSelectionRange(boxElement.value.length, boxElement.value.length)
 }
 
-// Fills the boxes from a saved text, one box for each source and an empty one at the end
+// Fills the field from a saved text, one row for each source, the newest first, and the box is emptied
 function setSourceList(list, storedText) {
-	let segments = storedText.trim() == `` ? [``] : storedText.split(/\r?\n---\r?\n/).filter((segment, index, allSegments) => allSegments.findIndex((otherSegment) => normalizeSourceKey(otherSegment) == normalizeSourceKey(segment)) == index)
+	list.sources = removeRepeatedSources(storedText.split(/\r?\n---\r?\n/))
 
-	while(list.editors.length > segments.length){
-		removeSourceBox(list, list.editors.length - 1)
-	}
+	textareaValueDescriptor.set.call(list.primaryElement, ``)
 
-	while(list.editors.length < segments.length){
-		createSourceBox(list)
-	}
+	list.editors[0].mentions = []
 
-	segments.forEach((segment, index) => {
-		textareaValueDescriptor.set.call(list.editors[index].textareaElement, convertSourceToDraft(list.editors[index], segment))
-	})
-
-	refreshSourceList(list)
+	renderSourceEntries(list)
 }
 
 function attachSourceList(primaryElement) {
@@ -4372,34 +4426,50 @@ function attachSourceList(primaryElement) {
 
 	attachSourceMentions(primaryElement)
 
+	let entriesElement = document.createElement(`div`)
+
+	entriesElement.className = `sourceEntries`
+
+	primaryElement.parentElement.append(entriesElement)
+
 	let list = {
 		primaryElement : primaryElement,
-		editors : [sourceEditors.get(primaryElement)]
+		editors : [sourceEditors.get(primaryElement)],
+		entriesElement : entriesElement,
+		sources : []
 	}
 
+	// The text that is typed in the box counts as the newest source even before it is entered, so saving never loses it
 	Object.defineProperty(primaryElement, `value`, {
 		configurable : true,
-		get : () => list.editors
-			.map(getSourceSegment)
-			.filter((segment, index, segments) => segment.trim() != `` && segments.findIndex((otherSegment) => normalizeSourceKey(otherSegment) == normalizeSourceKey(segment)) == index)
-			.join(sourceSeparator),
+		get : () => removeRepeatedSources([getSourceSegment(list.editors[0]).trim(), ...list.sources]).join(sourceSeparator),
 		set : (storedText) => setSourceList(list, `${storedText ?? ``}`)
 	})
 
-	primaryElement.addEventListener(`input`, () => refreshSourceList(list))
+	primaryElement.addEventListener(`keydown`, (event) => {
+		if(event.key == `Enter` && !event.shiftKey && !event.defaultPrevented){
+			event.preventDefault()
+			commitSourceDraft(list)
+		}
+	})
+	primaryElement.addEventListener(`blur`, () => commitSourceDraft(list))
 
-	// The dialog turns the first box off for a source that the page worked out, so the other boxes follow it
-	new MutationObserver(() => {
-		list.editors.forEach((editor) => {
-			editor.textareaElement.disabled = primaryElement.disabled
-		})
-	}).observe(primaryElement, {
+	entriesElement.addEventListener(`click`, (event) => {
+		let editButton = event.target.closest(`button.edit`)
+
+		if(editButton){
+			startSourceEntryEdit(list, Number(editButton.closest(`.sourceEntry`).dataset.index))
+		}
+	})
+
+	// The dialog turns the box off for a source that the page worked out, so the rows cannot be edited then
+	new MutationObserver(() => renderSourceEntries(list)).observe(primaryElement, {
 		attributes : true,
 		attributeFilter : [`disabled`]
 	})
 }
 
-// The note of a person is one text, the sources of everything else are lists of boxes
+// The note of a person is one text, the sources of everything else are a box with rows under it
 attachSourceMentions(document.getElementById(`personNote`), document.getElementById(`personMentionSuggestions`))
 attachSourceList(document.getElementById(`nameNote`))
 attachSourceList(document.getElementById(`dateNote`))
@@ -5923,3 +5993,107 @@ function installNameCueWrappers() {
 
 	buildDirectoryReferenceHtml = (entry) => originalBuildDirectoryReferenceHtml(entry).replace(/<\/span><\/span><\/div>$/, () => `</span><span class="lifespan">${escapeHtml(getDirectoryLifespanText(entry.person))}</span></span></div>`)
 }
+
+// Edit Mode: a profile is read-only whenever it is shown, the Edit button in the top right of the header island unlocks editing for that person, and the Session Source box that takes its place is copied into the Source box of every relation, place, life event, name, date or gender that is added or edited meanwhile when that box is empty, going to another person, opening the directory, Done, or a refresh puts the page back to read-only and forgets the session source
+let isEditMode = false
+let sessionSourceText = ``
+let editModePersonId = null
+
+function setEditMode(isEnabled) {
+	isEditMode = isEnabled
+	editModePersonId = isEnabled ? activeHistory.at(-1) : null
+
+	if(!isEnabled){
+		sessionSourceText = ``
+
+		document.getElementById(`sessionSourceInput`).value = ``
+	}
+
+	document.body.classList.toggle(`editMode`, isEnabled)
+	document.getElementById(`editButton`).hidden = isEnabled
+	document.getElementById(`sessionSource`).hidden = !isEnabled
+
+	// The keyboard focus is dropped so a row that was only there for editing never keeps a highlight when the mode changes
+	clearProfileFocus()
+}
+
+function enterEditMode() {
+	if(!persons[activeHistory.at(-1)]){
+		return
+	}
+
+	setEditMode(true)
+	document.getElementById(`sessionSourceInput`).focus()
+}
+
+function exitEditMode() {
+	setEditMode(false)
+}
+
+function updateSessionSource() {
+	sessionSourceText = document.getElementById(`sessionSourceInput`).value.trim()
+}
+
+// Puts the session source in the empty box of a Source field, above the sources that are already there, and only while editing, when the source is already in one of the boxes it is not added again
+function fillEmptySourceField(textareaId) {
+	let textareaElement = document.getElementById(textareaId)
+	let existingText = textareaElement.value.trim()
+
+	if(!isEditMode || sessionSourceText == `` || existingText.split(sourceSeparator).some((source) => normalizeSourceKey(source) == normalizeSourceKey(sessionSourceText))){
+		return
+	}
+
+	textareaElement.value = existingText == `` ? sessionSourceText : `${sessionSourceText}${sourceSeparator}${existingText}`
+}
+
+// Every function that opens an editor does nothing in read-only mode, the files that load after this one carry the same check at the top of their own editors
+let blockWhenReadOnly = (originalFunction) => (...functionArguments) => isEditMode ? originalFunction(...functionArguments) : undefined
+
+editName = blockWhenReadOnly(editName)
+editGender = blockWhenReadOnly(editGender)
+editDate = blockWhenReadOnly(editDate)
+deletePerson = blockWhenReadOnly(deletePerson)
+openPersonDetails = blockWhenReadOnly(openPersonDetails)
+editProfileFocus = blockWhenReadOnly(editProfileFocus)
+
+// Another person, or the directory, is always shown read-only, saving and drawing the same person again keeps the mode
+let originalViewPersonForEditMode = viewPerson
+
+viewPerson = (...viewArguments) => {
+	let targetId = Number(viewArguments[0] ?? activeHistory.at(-1))
+
+	if(isEditMode && targetId !== editModePersonId){
+		setEditMode(false)
+	}
+
+	originalViewPersonForEditMode(...viewArguments)
+}
+
+let originalOpenDirectoryForEditMode = openDirectory
+
+openDirectory = () => {
+	if(isEditMode){
+		setEditMode(false)
+	}
+
+	originalOpenDirectoryForEditMode()
+}
+
+// Read-only keyboard navigation only stops on what can be read or followed, the name, gender, dates, headings and the dash of an empty list only exist to be edited
+let originalGetProfileNavTargetsForEditMode = getProfileNavTargets
+
+getProfileNavTargets = () => {
+	let targets = originalGetProfileNavTargetsForEditMode()
+
+	return isEditMode ? targets : targets.filter((element) => !element.matches(`#name, #gender, #lifespan > .date, .heading, .entry.empty`))
+}
+
+// A header edit puts the session source in the Source box of the entry that is being saved when that box is still empty, the source stays with the name, the date or the gender and the General Note is never touched
+let fillSourceBeforeSave = (originalSave, textareaId) => (event) => {
+	fillEmptySourceField(textareaId)
+	originalSave(event)
+}
+
+saveName = fillSourceBeforeSave(saveName, `nameNote`)
+saveDate = fillSourceBeforeSave(saveDate, `dateNote`)
+saveGender = fillSourceBeforeSave(saveGender, `genderNote`)

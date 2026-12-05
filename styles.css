@@ -1570,7 +1570,8 @@ body{
 				opacity: 0;
 			}
 		}
-		form{
+		form,
+		form>.dataIsland{
 			display: flex;
 			flex-direction: column;
 			gap: .5em;
@@ -2486,15 +2487,16 @@ body #directory>.tagBar{
 		}
 	}
 }
-body dialog form>#nameLinks,
-body dialog form>#dateLinks,
-body dialog form>#genderLinks,
-body dialog form>#relationsLinks,
-body dialog form>#placeLinks,
-body dialog form>#lifeEventLinks{
+body dialog form>.sourceIsland>#nameLinks,
+body dialog form>.sourceIsland>#dateLinks,
+body dialog form>.sourceIsland>#genderLinks,
+body dialog form>.sourceIsland>#relationsLinks,
+body dialog form>.sourceIsland>#placeLinks,
+body dialog form>.sourceIsland>#lifeEventLinks{
 	display: none !important;
 }
-body dialog form>.mentionSuggestions.inline{
+body dialog form>.mentionSuggestions.inline,
+body dialog form>.sourceIsland .mentionSuggestions.inline{
 	backdrop-filter: blur(14px);
 	background: rgba(255, 255, 255, .85);
 	border-radius: .75em;
@@ -2533,7 +2535,8 @@ body dialog form>.mentionSuggestions.inline{
 		}
 	}
 }
-body dialog form>textarea{
+body dialog form>textarea,
+body dialog form>.sourceIsland textarea{
 	resize: none;
 }
 .extra,
@@ -4083,6 +4086,263 @@ body dialog#printDialog{
 			position: fixed;
 			right: 0;
 			text-align: right;
+		}
+	}
+}
+
+/* Edit Mode: the Edit button and the Session Source box sit in the top right of the header island */
+body #profile #header{
+	position: relative;
+	>#headerAbout{
+		padding-top: 1.8em;
+	}
+	>#editControls{
+		align-items: center;
+		display: flex;
+		position: absolute;
+		right: .75em;
+		top: .75em;
+		z-index: 1;
+		>#editButton{
+			background: transparent;
+			border: .1em solid rgba(200, 200, 200, .8);
+			border-radius: 1em;
+			color: #808080;
+			cursor: pointer;
+			font: inherit;
+			font-size: .8em;
+			padding: .2em .9em;
+			&:hover,
+			&:focus-visible{
+				border-color: black;
+				color: black;
+			}
+			&[hidden]{
+				display: none;
+			}
+		}
+		>#sessionSource{
+			align-items: center;
+			display: flex;
+			gap: .4em;
+			&[hidden]{
+				display: none;
+			}
+			>input{
+				background: rgba(200, 200, 200, .2);
+				border: .1em solid rgba(200, 200, 200, .8);
+				border-radius: 1em;
+				font: inherit;
+				font-size: .8em;
+				outline: none;
+				padding: .25em .9em;
+				width: 18em;
+				&:focus{
+					border-color: black;
+				}
+			}
+			>button{
+				background: black;
+				border: none;
+				border-radius: 1em;
+				color: white;
+				cursor: pointer;
+				font: inherit;
+				font-size: .8em;
+				padding: .25em .9em;
+			}
+		}
+	}
+}
+
+/* Read-only: every way into an editor is hidden or inert, reading and following links stays as it was */
+body:not(.editMode){
+	#profile #header #name>.delete,
+	#profile #headerAbout .aboutEdit,
+	#relations .heading>.action,
+	#places .heading>.action,
+	#lifeEvents .header>.heading>.action,
+	#relations .promote,
+	#lifeEvents .when>.edit,
+	#placeConnectionsDialog .placeActions>button:nth-child(-n+2){
+		display: none;
+	}
+	#profile #gender,
+	#profile #lifespan .date{
+		cursor: default;
+	}
+	#profile #name .rename,
+	#profile #lifespan .causeOfDeath,
+	#profile #lifespan .alert,
+	#relations .heading,
+	#relations .entry.empty,
+	#places .heading,
+	#places .entry.empty,
+	#lifeEvents .header>.heading,
+	#lifeEvents .content.custom{
+		cursor: default;
+		pointer-events: none;
+	}
+}
+
+/* The modals that have sources are two islands in front of the blur, the data on the left and the sources on the right, the box for a new source stays at the top of its island and only the rows under it scroll */
+body dialog:is(#nameDialog, #dateDialog, #genderDialog, #relationsDialog, #placesDialog, #lifeEventDialog){
+	background: none;
+	backdrop-filter: none;
+	box-shadow: none;
+	max-width: calc(100vw - 2em);
+	overflow: visible;
+	padding: 0;
+	width: fit-content;
+	form{
+		align-items: stretch;
+		flex-direction: row;
+		gap: 1em;
+		>.dataIsland,
+		>.sourceIsland{
+			backdrop-filter: blur(16px);
+			background: rgba(255, 255, 255, .92);
+			border-radius: .75em;
+			box-shadow: 0 .5em 1.75em rgba(0, 0, 0, .12);
+			padding: 1em;
+		}
+		>.dataIsland{
+			flex: none;
+			max-height: calc(100dvh - 2em);
+			overflow-y: auto;
+			overscroll-behavior: none;
+			width: min(26em, calc(100vw - 2em));
+		}
+		>.sourceIsland{
+			display: flex;
+			flex: none;
+			flex-direction: column;
+			gap: .5em;
+			max-height: calc(100dvh - 2em);
+			width: min(22em, calc(100vw - 2em));
+			>.heading{
+				color: grey;
+				font-size: .8em;
+				letter-spacing: .1em;
+				text-transform: uppercase;
+				user-select: none;
+				>span{
+					letter-spacing: normal;
+					text-transform: none;
+				}
+			}
+			>textarea{
+				flex: none;
+			}
+			>.sourceEntries{
+				display: flex;
+				flex: 1;
+				flex-direction: column;
+				gap: .25em;
+				min-height: 0;
+				overflow-y: auto;
+				overscroll-behavior: contain;
+				&:empty{
+					display: none;
+				}
+				>.sourceEntry{
+					align-items: center;
+					border-radius: .75em;
+					display: flex;
+					flex: none;
+					gap: .5em;
+					padding: .35em .5em;
+					&:hover,
+					&:focus-within{
+						background: rgba(200, 200, 200, .3);
+					}
+					>.body{
+						display: flex;
+						flex: 1;
+						flex-direction: column;
+						min-width: 0;
+						>.title{
+							color: black;
+							font-size: .95em;
+							overflow: hidden;
+							text-overflow: ellipsis;
+							white-space: nowrap;
+							&.text{
+								-webkit-box-orient: vertical;
+								-webkit-line-clamp: 2;
+								display: -webkit-box;
+								overflow-wrap: anywhere;
+								white-space: normal;
+							}
+						}
+						>a.title{
+							color: #4a76a8;
+							text-decoration: none;
+							&:hover{
+								text-decoration: underline;
+							}
+						}
+						>.full{
+							color: grey;
+							font-size: .75em;
+							overflow: hidden;
+							text-overflow: ellipsis;
+							white-space: nowrap;
+						}
+					}
+					>.edit{
+						background: rgba(200, 200, 200, .5);
+						border: none;
+						border-radius: .75em;
+						color: black;
+						cursor: pointer;
+						flex: none;
+						font: inherit;
+						font-size: .8em;
+						opacity: 0;
+						padding: .25em .7em;
+						&:hover{
+							background: rgba(200, 200, 200, .8);
+						}
+					}
+					&:hover>.edit,
+					&:focus-within>.edit{
+						opacity: 1;
+					}
+					>textarea{
+						flex: 1;
+						min-width: 0;
+					}
+				}
+				&.locked>.sourceEntry>.edit{
+					display: none;
+				}
+			}
+		}
+	}
+}
+@media (hover: none){
+	body dialog form>.sourceIsland>.sourceEntries>.sourceEntry>.edit{
+		opacity: 1;
+	}
+}
+@media (max-width: 54em){
+	body dialog:is(#nameDialog, #dateDialog, #genderDialog, #relationsDialog, #placesDialog, #lifeEventDialog){
+		max-height: calc(100dvh - 2em);
+		overflow-y: auto;
+		form{
+			flex-direction: column;
+			>.dataIsland,
+			>.sourceIsland{
+				width: min(26em, calc(100vw - 2em));
+			}
+			>.dataIsland{
+				max-height: none;
+				overflow-y: visible;
+			}
+			>.sourceIsland{
+				max-height: 22em;
+			}
 		}
 	}
 }

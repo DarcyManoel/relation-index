@@ -1693,6 +1693,10 @@ function convertTextEntryToPerson(ownerId, role, entry, newPersonId) {
 
 // Makes a page for someone who was only written down, the name is split at the last space into a first and a last name, the entry that was clicked becomes a link to the new page, and every other entry anywhere with the same name is offered one at a time, because a name is not always the same person, only an answer of OK links it, and then the two sides are mirrored, what can be worked out is worked out, and the page is drawn again
 function promoteTextRelation(ownerId, role, text) {
+	if(!isEditMode){
+		return
+	}
+
 	let owner = persons[ownerId]
 	let entry = owner?.relations?.[role]?.find((relationEntry) => relationEntry.personId == null && relationEntry.text === text)
 
@@ -1857,7 +1861,7 @@ function selectFirstRelationsEntry() {
 function openRelationsDialog(initialRole = `parents`) {
 	let person = persons[activeHistory.at(-1)]
 
-	if(!person){
+	if(!isEditMode || !person){
 		return
 	}
 
@@ -1918,6 +1922,12 @@ function fillRelationsForm() {
 	let variant = getSelectedRelationsVariant()
 
 	document.getElementById(`relationsNote`).value = variant?.note ?? ``
+
+	// While editing, a source that is empty gets the session source, a source worked out by the page is never edited so it is left alone
+	if(variant && !variant.isAutoInferred){
+		fillEmptySourceField(`relationsNote`)
+	}
+
 	document.getElementById(`relationsCoParentSearch`).value = ``
 
 	fillPartnerDatesForm(variant)
@@ -2627,6 +2637,9 @@ function renderRelationsEditor() {
 		return `<div class="entry${index == relationsDraft.selectedVariantIndex ? ` selected` : ``}" onclick="selectRelationsVariant(${index})"><span class="star" onclick="starRelationsVariant(event, ${index})">${index == entry.preferredVariantIndex ? `\u2605` : `\u2606`}</span><span class="text">${relationSubtypeLabels[entryVariant.subtype] ?? `Unknown`}${entryVariant.hasConflict ? ` !` : ``}${entryVariant.isQuestioned ? ` ?` : ``}</span><span class="meta">${entryVariant.isAutoInferred || entryVariant.hasInference === true ? `Inferred<span class="confirm" onclick="confirmRelationsVariant(event, ${index})">Confirm</span>` : ``}</span><span class="remove" onclick="removeRelationsVariant(event, ${index})">remove</span>${buildRelationVariantExtraHtml(entryVariant)}</div>`
 	}).join(``)}`
 
+	// The island of the sources says whose sources are in it
+	document.getElementById(`relationsSourceCaption`).textContent = entry ? ` \u00b7 ${getRelationEntryLabel(entry)}` : ``
+
 	document.getElementById(`relationsSubtypeHeading`).textContent = isEditable ? `Kind of link` : ``
 	document.getElementById(`relationsSubtypeChoices`).innerHTML = !isEditable ? `` : relationSubtypes[role]
 		.map((subtype, index) => `<div class="choice${subtype === variant.subtype ? ` selected` : ``}" onclick="chooseRelationSubtype(${index})">${relationSubtypeLabels[subtype]}</div>`)
@@ -2950,6 +2963,11 @@ function materializePendingPeople() {
 // The typed sources are written to the person and mirrored on the other side, the ones that were taken out are taken out of the other side first so a person who changes role is not left linked twice, the lists then take the dialog's copy, which still holds the sources the page worked out, and what can be worked out is worked out for the person and everyone who was touched, then viewPerson redraws the page and saves, a link that the page had worked out and that the dialog took away is recorded on both sides, so the page does not work it out again, and a person who was added by hand in the dialog is taken off that record again, a typed source whose kind of link matches a source that the page worked out on its own absorbs it before anything is worked out again
 function saveRelations(event) {
 	event.preventDefault()
+
+	if(getSelectedRelationsVariant() && !getSelectedRelationsVariant().isAutoInferred){
+		fillEmptySourceField(`relationsNote`)
+	}
+
 	syncRelationsFromForm()
 
 	let activeId = activeHistory.at(-1)

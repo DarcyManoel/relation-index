@@ -43,6 +43,14 @@
 					<div id="lifespan"></div>
 				</div>
 				<div id="headerAbout"></div>
+				<!-- top-right of the header island, the Edit button is swapped in place for the Session Source box and Done while the profile is in Edit Mode -->
+				<div id="editControls">
+					<button type="button" id="editButton" onclick="enterEditMode()">Edit</button>
+					<div id="sessionSource" hidden>
+						<input id="sessionSourceInput" type="text" placeholder="Session source URL or citation..." autocomplete="off" aria-label="Session source" oninput="updateSessionSource()">
+						<button type="button" id="doneButton" onclick="exitEditMode()">Done</button>
+					</div>
+				</div>
 			</div>
 			<div id="profileBody">
 				<div id="dataColumn">
@@ -87,29 +95,34 @@
 		</dialog>
 		<dialog id="nameDialog">
 			<form onsubmit="saveName(event)" oninput="updateNameDialog()" novalidate>
-				<div class="title" id="nameTitle"></div>
-				<div class="nameGroup">
-					<div class="heading">Personal Names</div>
-					<div class="nameInputs">
-						<label class="first"><span class="name">Given Name</span><input id="nameFirst" type="text" autocomplete="off"></label>
-						<label class="last"><span class="name">Nickname</span><input id="nameNickname" type="text" autocomplete="off"></label>
+				<div class="dataIsland">
+					<div class="title" id="nameTitle"></div>
+					<div class="nameGroup">
+						<div class="heading">Personal Names</div>
+						<div class="nameInputs">
+							<label class="first"><span class="name">Given Name</span><input id="nameFirst" type="text" autocomplete="off"></label>
+							<label class="last"><span class="name">Nickname</span><input id="nameNickname" type="text" autocomplete="off"></label>
+						</div>
+					</div>
+					<div class="nameGroup">
+						<div class="heading">Family Names</div>
+						<div class="nameInputs">
+							<label class="first"><span class="name">Family Name</span><input id="nameLast" type="text" placeholder=" " autocomplete="off"></label>
+							<button type="button" class="arrow" title="Move Family Name to Birth Name (or swap)" onclick="moveFamilyNameToBirthName('nameLast', 'nameBirthName')">&rarr;</button>
+							<label class="last"><span class="name">Birth Name</span><input id="nameBirthName" type="text" autocomplete="off"></label>
+						</div>
+					</div>
+					<div class="list" id="nameList"></div>
+					<div class="issue" id="nameIssue"></div>
+					<div class="buttons">
+						<button type="button" onclick="closeName()">Cancel</button>
+						<button type="submit">Save</button>
 					</div>
 				</div>
-				<div class="nameGroup">
-					<div class="heading">Family Names</div>
-					<div class="nameInputs">
-						<label class="first"><span class="name">Family Name</span><input id="nameLast" type="text" placeholder=" " autocomplete="off"></label>
-						<button type="button" class="arrow" title="Move Family Name to Birth Name (or swap)" onclick="moveFamilyNameToBirthName('nameLast', 'nameBirthName')">&rarr;</button>
-						<label class="last"><span class="name">Birth Name</span><input id="nameBirthName" type="text" autocomplete="off"></label>
-					</div>
-				</div>
-				<textarea id="nameNote" placeholder="Source (optional), type @ to mention a person or paste a link" rows="3" autocomplete="off"></textarea>
-				<div class="linkInputs" id="nameLinks"></div>
-				<div class="issue" id="nameIssue"></div>
-				<div class="list" id="nameList"></div>
-				<div class="buttons">
-					<button type="button" onclick="closeName()">Cancel</button>
-					<button type="submit">Save</button>
+				<div class="sourceIsland">
+					<div class="heading">Sources</div>
+					<textarea id="nameNote" placeholder="Add a source, paste a link or type @ to mention a person" rows="2" autocomplete="off"></textarea>
+					<div class="linkInputs" id="nameLinks"></div>
 				</div>
 			</form>
 		</dialog>
@@ -147,82 +160,97 @@
 		</dialog>
 		<dialog id="genderDialog">
 			<form onsubmit="saveGender(event)" oninput="updateGenderDialog()" novalidate>
-				<div class="title">Gender</div>
-				<input id="genderValue" type="hidden">
-				<div class="choices" id="genderValueChoices"></div>
-				<textarea id="genderNote" placeholder="Source (optional), type @ to mention a person or paste a link" rows="3" autocomplete="off"></textarea>
-				<div class="linkInputs" id="genderLinks"></div>
-				<div class="list" id="genderList"></div>
-				<div class="buttons">
-					<button type="button" onclick="closeGender()">Cancel</button>
-					<button type="submit">Save</button>
+				<div class="dataIsland">
+					<div class="title">Gender</div>
+					<input id="genderValue" type="hidden">
+					<div class="choices" id="genderValueChoices"></div>
+					<div class="list" id="genderList"></div>
+					<div class="buttons">
+						<button type="button" onclick="closeGender()">Cancel</button>
+						<button type="submit">Save</button>
+					</div>
+				</div>
+				<div class="sourceIsland">
+					<div class="heading">Sources</div>
+					<textarea id="genderNote" placeholder="Add a source, paste a link or type @ to mention a person" rows="2" autocomplete="off"></textarea>
+					<div class="linkInputs" id="genderLinks"></div>
 				</div>
 			</form>
 		</dialog>
 		<dialog id="dateDialog">
 			<form onsubmit="saveDate(event)" oninput="updateDateDialog()" novalidate>
-				<div class="tabs">
-					<button type="button" id="birthTab" onclick="switchDateKind(`birth`)">Birth</button>
-					<button type="button" id="deathTab" onclick="switchDateKind(`death`)">Death</button>
+				<div class="dataIsland">
+					<div class="tabs">
+						<button type="button" id="birthTab" onclick="switchDateKind(`birth`)">Birth</button>
+						<button type="button" id="deathTab" onclick="switchDateKind(`death`)">Death</button>
+					</div>
+					<div class="dateInputs">
+						<label class="day"><span class="name">Day</span><input id="dateDay" type="text" inputmode="numeric" maxlength="2" autocomplete="off"></label>
+						<label class="month"><span class="name">Month</span><input id="dateMonth" type="text" inputmode="numeric" maxlength="2" autocomplete="off"></label>
+						<label class="year"><span class="name">Year</span><input id="dateYear" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+					</div>
+					<input id="dateCauseOfDeath" type="text" maxlength="200" placeholder="Cause of death (optional, e.g. Pneumonia, Mining accident)" autocomplete="off" hidden>
+					<label class="checkbox" id="deceasedLabel"><input id="dateDeceased" type="checkbox">Deceased, date unknown</label>
+					<div class="list" id="dateList"></div>
+					<div class="issue" id="dateIssue"></div>
+					<div class="buttons">
+						<button type="button" onclick="closeDate()">Cancel</button>
+						<button type="submit">Save</button>
+					</div>
 				</div>
-				<div class="dateInputs">
-					<label class="day"><span class="name">Day</span><input id="dateDay" type="text" inputmode="numeric" maxlength="2" autocomplete="off"></label>
-					<label class="month"><span class="name">Month</span><input id="dateMonth" type="text" inputmode="numeric" maxlength="2" autocomplete="off"></label>
-					<label class="year"><span class="name">Year</span><input id="dateYear" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></label>
-				</div>
-				<input id="dateCauseOfDeath" type="text" maxlength="200" placeholder="Cause of death (optional, e.g. Pneumonia, Mining accident)" autocomplete="off" hidden>
-				<textarea id="dateNote" placeholder="Source (optional), type @ to mention a person or paste a link" rows="3" autocomplete="off"></textarea>
-				<div class="linkInputs" id="dateLinks"></div>
-				<label class="checkbox" id="deceasedLabel"><input id="dateDeceased" type="checkbox">Deceased, date unknown</label>
-				<div class="issue" id="dateIssue"></div>
-				<div class="list" id="dateList"></div>
-				<div class="buttons">
-					<button type="button" onclick="closeDate()">Cancel</button>
-					<button type="submit">Save</button>
+				<div class="sourceIsland">
+					<div class="heading">Sources</div>
+					<textarea id="dateNote" placeholder="Add a source, paste a link or type @ to mention a person" rows="2" autocomplete="off"></textarea>
+					<div class="linkInputs" id="dateLinks"></div>
 				</div>
 			</form>
 		</dialog>
 		<dialog id="relationsDialog">
 			<form onsubmit="saveRelations(event)" oninput="updateRelationsDialog(event)" novalidate>
-				<div class="title">Relations</div>
-				<div class="tabs">
-					<button type="button" id="parentsTab" onclick="switchRelationsRole(`parents`)">Parents</button>
-					<button type="button" id="siblingsTab" onclick="switchRelationsRole(`siblings`)">Siblings</button>
-					<button type="button" id="partnersTab" onclick="switchRelationsRole(`partners`)">Partners</button>
-					<button type="button" id="childrenTab" onclick="switchRelationsRole(`children`)">Children</button>
-				</div>
-				<button type="button" id="openAddRelationButton" onclick="openAddRelationDialog()">+ Add Parent</button>
-				<div class="list" id="relationsEntries"></div>
-				<div class="list" id="relationsVariants"></div>
-				<div class="heading" id="relationsSubtypeHeading"></div>
-				<div class="choices" id="relationsSubtypeChoices"></div>
-				<div class="partnerDates" id="relationsPartnerDates" hidden>
-					<div class="heading" id="relationsDateHeading"></div>
-					<div class="dateInputs" id="relationsDateInputs">
-						<label class="day"><span class="name">Day</span><input id="relationsDateDay" type="text" inputmode="numeric" maxlength="2" autocomplete="off"></label>
-						<label class="month"><span class="name">Month</span><input id="relationsDateMonth" type="text" inputmode="numeric" maxlength="2" autocomplete="off"></label>
-						<label class="year"><span class="name">Year</span><input id="relationsDateYear" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+				<div class="dataIsland">
+					<div class="title">Relations</div>
+					<div class="tabs">
+						<button type="button" id="parentsTab" onclick="switchRelationsRole(`parents`)">Parents</button>
+						<button type="button" id="siblingsTab" onclick="switchRelationsRole(`siblings`)">Siblings</button>
+						<button type="button" id="partnersTab" onclick="switchRelationsRole(`partners`)">Partners</button>
+						<button type="button" id="childrenTab" onclick="switchRelationsRole(`children`)">Children</button>
 					</div>
-					<div class="heading" id="relationsEndDateHeading" hidden>Separated</div>
-					<div class="dateInputs" id="relationsEndDateInputs" hidden>
-						<label class="day"><span class="name">Day</span><input id="relationsEndDateDay" type="text" inputmode="numeric" maxlength="2" autocomplete="off"></label>
-						<label class="month"><span class="name">Month</span><input id="relationsEndDateMonth" type="text" inputmode="numeric" maxlength="2" autocomplete="off"></label>
-						<label class="year"><span class="name">Year</span><input id="relationsEndDateYear" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+					<button type="button" id="openAddRelationButton" onclick="openAddRelationDialog()">+ Add Parent</button>
+					<div class="list" id="relationsEntries"></div>
+					<div class="list" id="relationsVariants"></div>
+					<div class="heading" id="relationsSubtypeHeading"></div>
+					<div class="choices" id="relationsSubtypeChoices"></div>
+					<div class="partnerDates" id="relationsPartnerDates" hidden>
+						<div class="heading" id="relationsDateHeading"></div>
+						<div class="dateInputs" id="relationsDateInputs">
+							<label class="day"><span class="name">Day</span><input id="relationsDateDay" type="text" inputmode="numeric" maxlength="2" autocomplete="off"></label>
+							<label class="month"><span class="name">Month</span><input id="relationsDateMonth" type="text" inputmode="numeric" maxlength="2" autocomplete="off"></label>
+							<label class="year"><span class="name">Year</span><input id="relationsDateYear" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+						</div>
+						<div class="heading" id="relationsEndDateHeading" hidden>Separated</div>
+						<div class="dateInputs" id="relationsEndDateInputs" hidden>
+							<label class="day"><span class="name">Day</span><input id="relationsEndDateDay" type="text" inputmode="numeric" maxlength="2" autocomplete="off"></label>
+							<label class="month"><span class="name">Month</span><input id="relationsEndDateMonth" type="text" inputmode="numeric" maxlength="2" autocomplete="off"></label>
+							<label class="year"><span class="name">Year</span><input id="relationsEndDateYear" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+						</div>
+					</div>
+					<div class="coParentEditor" id="relationsCoParentEditor" hidden>
+						<div class="heading">Other parent (optional)</div>
+						<div class="list" id="relationsCoParentSelected"></div>
+						<input id="relationsCoParentSearch" type="text" placeholder="Name of other parent&hellip;" autocomplete="off" onkeydown="handleCoParentSearchKey(event)">
+						<div class="list suggestions" id="relationsCoParentSuggestions"></div>
+					</div>
+					<div class="notice" id="relationsNotice"></div>
+					<div class="buttons">
+						<button type="button" onclick="closeRelations()">Cancel</button>
+						<button type="submit">Save</button>
 					</div>
 				</div>
-				<textarea id="relationsNote" placeholder="Source (optional), type @ to mention a person or paste a link" rows="3" autocomplete="off"></textarea>
-				<!-- the code of this dialog still sets properties of this element, so it has to exist, it is never shown and is always empty, see tags.css -->
-				<div class="linkInputs" id="relationsLinks"></div>
-				<div class="coParentEditor" id="relationsCoParentEditor" hidden>
-					<div class="heading">Other parent (optional)</div>
-					<div class="list" id="relationsCoParentSelected"></div>
-					<input id="relationsCoParentSearch" type="text" placeholder="Name of other parent&hellip;" autocomplete="off" onkeydown="handleCoParentSearchKey(event)">
-					<div class="list suggestions" id="relationsCoParentSuggestions"></div>
-				</div>
-				<div class="notice" id="relationsNotice"></div>
-				<div class="buttons">
-					<button type="button" onclick="closeRelations()">Cancel</button>
-					<button type="submit">Save</button>
+				<div class="sourceIsland">
+					<div class="heading">Sources<span id="relationsSourceCaption"></span></div>
+					<textarea id="relationsNote" placeholder="Add a source, paste a link or type @ to mention a person" rows="2" autocomplete="off"></textarea>
+					<!-- the code of this dialog still sets properties of this element, so it has to exist, it is never shown and is always empty, see tags.css -->
+					<div class="linkInputs" id="relationsLinks"></div>
 				</div>
 			</form>
 		</dialog>
@@ -291,57 +319,67 @@
 		</dialog>
 		<dialog id="lifeEventDialog">
 			<form onsubmit="saveLifeEvent(event)" oninput="updateLifeEventDialog()" novalidate>
-				<div class="title" id="lifeEventDialogTitle"></div>
-				<input id="lifeEventStartTitle" type="text" placeholder="Event title (required)" autocomplete="off">
-				<div class="lifeEventDates">
-					<div class="heading">Date (required)</div>
-					<div class="dateInputs">
-						<label class="day"><span class="name">Day</span><input id="lifeEventStartDay" type="text" inputmode="numeric" maxlength="2" autocomplete="off"></label>
-						<label class="month"><span class="name">Month</span><input id="lifeEventStartMonth" type="text" inputmode="numeric" maxlength="2" autocomplete="off"></label>
-						<label class="year"><span class="name">Year</span><input id="lifeEventStartYear" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+				<div class="dataIsland">
+					<div class="title" id="lifeEventDialogTitle"></div>
+					<input id="lifeEventStartTitle" type="text" placeholder="Event title (required)" autocomplete="off">
+					<div class="lifeEventDates">
+						<div class="heading">Date (required)</div>
+						<div class="dateInputs">
+							<label class="day"><span class="name">Day</span><input id="lifeEventStartDay" type="text" inputmode="numeric" maxlength="2" autocomplete="off"></label>
+							<label class="month"><span class="name">Month</span><input id="lifeEventStartMonth" type="text" inputmode="numeric" maxlength="2" autocomplete="off"></label>
+							<label class="year"><span class="name">Year</span><input id="lifeEventStartYear" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+						</div>
+					</div>
+					<div class="choices" id="lifeEventSignificanceChoices"></div>
+					<div class="lifeEventDates">
+						<div class="heading">End date (optional)</div>
+						<div class="dateInputs">
+							<label class="day"><span class="name">Day</span><input id="lifeEventEndDay" type="text" inputmode="numeric" maxlength="2" autocomplete="off"></label>
+							<label class="month"><span class="name">Month</span><input id="lifeEventEndMonth" type="text" inputmode="numeric" maxlength="2" autocomplete="off"></label>
+							<label class="year"><span class="name">Year</span><input id="lifeEventEndYear" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+						</div>
+					</div>
+					<input id="lifeEventEndTitle" type="text" placeholder="End event title (required)" autocomplete="off" hidden>
+					<div class="issue" id="lifeEventIssue"></div>
+					<div class="buttons">
+						<button type="button" class="delete" id="lifeEventDelete" onclick="deleteLifeEvent()">Delete</button>
+						<button type="button" onclick="closeLifeEventDialog()">Cancel</button>
+						<button type="submit">Save</button>
 					</div>
 				</div>
-				<div class="choices" id="lifeEventSignificanceChoices"></div>
-				<div class="lifeEventDates">
-					<div class="heading">End date (optional)</div>
-					<div class="dateInputs">
-						<label class="day"><span class="name">Day</span><input id="lifeEventEndDay" type="text" inputmode="numeric" maxlength="2" autocomplete="off"></label>
-						<label class="month"><span class="name">Month</span><input id="lifeEventEndMonth" type="text" inputmode="numeric" maxlength="2" autocomplete="off"></label>
-						<label class="year"><span class="name">Year</span><input id="lifeEventEndYear" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></label>
-					</div>
-				</div>
-				<input id="lifeEventEndTitle" type="text" placeholder="End event title (required)" autocomplete="off" hidden>
-				<textarea id="lifeEventNote" placeholder="Source (optional), type @ to mention a person or paste a link" rows="3" autocomplete="off"></textarea>
-				<div class="linkInputs" id="lifeEventLinks"></div>
-				<div class="issue" id="lifeEventIssue"></div>
-				<div class="buttons">
-					<button type="button" class="delete" id="lifeEventDelete" onclick="deleteLifeEvent()">Delete</button>
-					<button type="button" onclick="closeLifeEventDialog()">Cancel</button>
-					<button type="submit">Save</button>
+				<div class="sourceIsland">
+					<div class="heading">Sources</div>
+					<textarea id="lifeEventNote" placeholder="Add a source, paste a link or type @ to mention a person" rows="2" autocomplete="off"></textarea>
+					<div class="linkInputs" id="lifeEventLinks"></div>
 				</div>
 			</form>
 		</dialog>
 		<dialog id="placesDialog">
 			<form onsubmit="savePlaces(event)" oninput="updatePlacesDialog(event)" novalidate>
-				<div class="title">Places</div>
-				<button type="button" id="openAddPlaceButton" onclick="addPlaceEntry()">+ Add Place</button>
-				<div class="list" id="placesEntries"></div>
-				<input id="placeName" type="text" placeholder="Place name" autocomplete="off" onkeydown="handlePlaceNameKey(event)">
-				<div class="list suggestions" id="placeSuggestions"></div>
-				<div class="choices" id="placeKindChoices"></div>
-				<div class="dateInputs" id="placeSingleYear">
-					<label class="year"><span class="name">Year</span><input id="placeYear" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+				<div class="dataIsland">
+					<div class="title">Places</div>
+					<button type="button" id="openAddPlaceButton" onclick="addPlaceEntry()">+ Add Place</button>
+					<div class="list" id="placesEntries"></div>
+					<input id="placeName" type="text" placeholder="Place name" autocomplete="off" onkeydown="handlePlaceNameKey(event)">
+					<div class="list suggestions" id="placeSuggestions"></div>
+					<div class="choices" id="placeKindChoices"></div>
+					<div class="dateInputs" id="placeSingleYear">
+						<label class="year"><span class="name">Year</span><input id="placeYear" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+					</div>
+					<div class="dateInputs" id="placeYearRange">
+						<label class="first"><span class="name">From year</span><input id="placeFromYear" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+						<label class="last"><span class="name">To year</span><input id="placeToYear" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+					</div>
+					<div class="issue" id="placesIssue"></div>
+					<div class="buttons">
+						<button type="button" onclick="closePlaces()">Cancel</button>
+						<button type="submit">Save</button>
+					</div>
 				</div>
-				<div class="dateInputs" id="placeYearRange">
-					<label class="first"><span class="name">From year</span><input id="placeFromYear" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></label>
-					<label class="last"><span class="name">To year</span><input id="placeToYear" type="text" inputmode="numeric" maxlength="4" autocomplete="off"></label>
-				</div>
-				<textarea id="placeNote" placeholder="Source (optional), type @ to mention a person or paste a link" rows="3" autocomplete="off"></textarea>
-				<div class="linkInputs" id="placeLinks"></div>
-				<div class="issue" id="placesIssue"></div>
-				<div class="buttons">
-					<button type="button" onclick="closePlaces()">Cancel</button>
-					<button type="submit">Save</button>
+				<div class="sourceIsland">
+					<div class="heading">Sources</div>
+					<textarea id="placeNote" placeholder="Add a source, paste a link or type @ to mention a person" rows="2" autocomplete="off"></textarea>
+					<div class="linkInputs" id="placeLinks"></div>
 				</div>
 			</form>
 		</dialog>

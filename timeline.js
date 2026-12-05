@@ -647,7 +647,7 @@ function updateLifeEventDialog() {
 function openLifeEventDialog(customEventId = null) {
 	let person = persons[renderedLifeEventsPersonId]
 
-	if(!person){
+	if(!isEditMode || !person){
 		return
 	}
 
@@ -661,6 +661,9 @@ function openLifeEventDialog(customEventId = null) {
 	document.getElementById(`lifeEventStartTitle`).value = customEvent?.title ?? ``
 	document.getElementById(`lifeEventEndTitle`).value = customEvent?.endTitle ?? ``
 	document.getElementById(`lifeEventNote`).value = customEvent?.note ?? ``
+
+	fillEmptySourceField(`lifeEventNote`)
+
 	document.getElementById(`lifeEventDelete`).hidden = !customEvent
 
 	writeLifeEventDateTexts(`lifeEventStart`, getLifeEventDateTexts(customEvent?.date))
@@ -750,6 +753,7 @@ function getLifeEventDraftIssue(startTexts, endTexts) {
 // Saves the event as one custom event on the person, with its end when there is one, so clearing the end date makes it a single event again and adding one makes it a pair, its significance is the one that was chosen, and the line of time and the list are drawn again
 function saveLifeEvent(event) {
 	event.preventDefault()
+	fillEmptySourceField(`lifeEventNote`)
 
 	let person = persons[lifeEventDraft.personId]
 
@@ -796,6 +800,10 @@ function saveLifeEvent(event) {
 
 // Takes the custom event away with both of its halves and what was said about its significance
 function deleteLifeEvent() {
+	if(!isEditMode){
+		return
+	}
+
 	let person = persons[lifeEventDraft.personId]
 
 	if(!person || lifeEventDraft.eventId == null){
@@ -841,6 +849,13 @@ function openLifeEventFocus(element) {
 		focusFirstRelationOnLoad = true
 
 		viewPerson(Number(element.dataset.relatedPersonId))
+	} else if(!isEditMode){
+		// Read-only, Enter on an event about a place opens the connections of that place, and does nothing anywhere else
+		let placeName = persons[renderedLifeEventsPersonId]?.places?.[Number(element.dataset.placeIndex)]?.name
+
+		if(element.dataset.placeIndex !== undefined && placeName){
+			openPlaceConnectionsDialog(placeName)
+		}
 	} else {
 		editLifeEventFocus(element)
 	}
