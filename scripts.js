@@ -1905,8 +1905,6 @@ function fillDateForm(date) {
 	document.getElementById(`dateYear`).value = date?.year ?? ``
 	document.getElementById(`dateNote`).value = date?.note ?? ``
 
-	fillEmptySourceField(`dateNote`)
-
 	renderDynamicLinks(`dateLinks`, date?.links ?? [], () => updateDateDialog())
 	clearDateIssue()
 }
@@ -2351,8 +2349,6 @@ function fillNameForm(name) {
 	document.getElementById(`nameBirthName`).value = name?.birthName ?? ``
 	document.getElementById(`nameNote`).value = name?.note ?? ``
 
-	fillEmptySourceField(`nameNote`)
-
 	renderDynamicLinks(`nameLinks`, name?.links ?? [], () => updateNameDialog())
 	clearNameIssue()
 }
@@ -2604,8 +2600,6 @@ function readGenderForm() {
 function fillGenderForm(gender) {
 	document.getElementById(`genderValue`).value = gender?.value ?? ``
 	document.getElementById(`genderNote`).value = gender?.note ?? ``
-
-	fillEmptySourceField(`genderNote`)
 
 	renderDynamicLinks(`genderLinks`, gender?.links ?? [], () => updateGenderDialog())
 	renderGenderValueChoices()
@@ -4322,11 +4316,53 @@ function buildSourceEntryHtml(sourceText, index) {
 function renderSourceEntries(list) {
 	list.entriesElement.innerHTML = list.sources.map(buildSourceEntryHtml).join(``)
 	list.entriesElement.classList.toggle(`locked`, list.primaryElement.disabled)
+
+	updateSessionSourceButton(list)
+}
+
+// Every source field that is in the page, so the buttons for the session source can all follow it when it changes
+let sourceLists = []
+
+// The button beside the empty box is on while there is a session source that is not yet in the sources of what is being edited, the sources of a source that the page worked out cannot be changed
+function updateSessionSourceButton(list) {
+	let isMissing = sessionSourceText == ``
+	let isPresent = !isMissing && list.sources.some((source) => normalizeSourceKey(source) == normalizeSourceKey(sessionSourceText))
+
+	list.sessionSourceButton.disabled = isMissing || isPresent || list.primaryElement.disabled
+	list.sessionSourceButton.title = isMissing ? `Type a session source in the top right of the profile first` : isPresent ? `The session source is already one of these sources` : `Add the session source to these sources`
+}
+
+function refreshSessionSourceButtons() {
+	for(let list of sourceLists){
+		updateSessionSourceButton(list)
+	}
+}
+
+// The session source becomes the newest source of the field, a source that is already there is not added again, anything typed in the box goes in first
+function addSessionSource(list) {
+	commitSourceDraft(list)
+
+	if(sessionSourceText == `` || list.primaryElement.disabled){
+		return
+	}
+
+	list.sources = removeRepeatedSources([sessionSourceText, ...list.sources])
+
+	renderSourceEntries(list)
+	notifySourceChange(list)
+	notifySourceAdded(list)
 }
 
 // Tells the dialog that the sources changed, the dialog reads them from the box that is in the page
 function notifySourceChange(list) {
 	list.primaryElement.dispatchEvent(new Event(`input`, {
+		bubbles : true
+	}))
+}
+
+// Tells the page that a source was added to the box, an edited or removed row is not an added source, and typing in the box is not either because the text only becomes a source when it is entered, the Relations dialog uses this to confirm what the page worked out
+function notifySourceAdded(list) {
+	list.primaryElement.dispatchEvent(new Event(`sourceadded`, {
 		bubbles : true
 	}))
 }
@@ -4348,6 +4384,7 @@ function commitSourceDraft(list) {
 
 	renderSourceEntries(list)
 	notifySourceChange(list)
+	notifySourceAdded(list)
 }
 
 // A row becomes a box with its source in it until the box is left, Enter and leaving the box keep the change, an empty box takes the source away, and Escape leaves the row as it was
@@ -4427,17 +4464,30 @@ function attachSourceList(primaryElement) {
 	attachSourceMentions(primaryElement)
 
 	let entriesElement = document.createElement(`div`)
+	let inputRowElement = document.createElement(`div`)
+	let sessionSourceButton = document.createElement(`button`)
 
 	entriesElement.className = `sourceEntries`
+	inputRowElement.className = `sourceInput`
+	sessionSourceButton.type = `button`
+	sessionSourceButton.className = `sessionSourceButton`
+	sessionSourceButton.textContent = `Use session source`
 
 	primaryElement.parentElement.append(entriesElement)
+	primaryElement.before(inputRowElement)
+	inputRowElement.append(primaryElement, sessionSourceButton)
 
 	let list = {
 		primaryElement : primaryElement,
 		editors : [sourceEditors.get(primaryElement)],
 		entriesElement : entriesElement,
+		sessionSourceButton : sessionSourceButton,
 		sources : []
 	}
+
+	sourceLists.push(list)
+
+	sessionSourceButton.addEventListener(`click`, () => addSessionSource(list))
 
 	// The text that is typed in the box counts as the newest source even before it is entered, so saving never loses it
 	Object.defineProperty(primaryElement, `value`, {
@@ -5994,14 +6044,26 @@ function installNameCueWrappers() {
 	buildDirectoryReferenceHtml = (entry) => originalBuildDirectoryReferenceHtml(entry).replace(/<\/span><\/span><\/div>$/, () => `</span><span class="lifespan">${escapeHtml(getDirectoryLifespanText(entry.person))}</span></span></div>`)
 }
 
-// Edit Mode: a profile is read-only whenever it is shown, the Edit button in the top right of the header island unlocks editing for that person, and the Session Source box that takes its place is copied into the Source box of every relation, place, life event, name, date or gender that is added or edited meanwhile when that box is empty, going to another person, opening the directory, Done, or a refresh puts the page back to read-only and forgets the session source
+// Edit Mode: a profile is read-only until Edit is clicked, then every profile is editable, through other people and after a refresh, until Stop editing is clicked, the Session Source box that takes the place of the Edit button appears with it but starts empty on every refresh and every change of person, and the button beside the empty box of the sources of a field adds the session source to the sources of what is being edited
 let isEditMode = false
 let sessionSourceText = ``
-let editModePersonId = null
+let editModeStorageKey = `relationIndexEditMode`
+
+// What is kept between visits is only whether editing is on, the session source is never kept so it starts empty after a refresh
+function saveEditModeState() {
+	try {
+		if(isEditMode){
+			localStorage.setItem(editModeStorageKey, JSON.stringify({
+				isEditMode : true
+			}))
+		} else {
+			localStorage.removeItem(editModeStorageKey)
+		}
+	} catch {}
+}
 
 function setEditMode(isEnabled) {
 	isEditMode = isEnabled
-	editModePersonId = isEnabled ? activeHistory.at(-1) : null
 
 	if(!isEnabled){
 		sessionSourceText = ``
@@ -6013,15 +6075,14 @@ function setEditMode(isEnabled) {
 	document.getElementById(`editButton`).hidden = isEnabled
 	document.getElementById(`sessionSource`).hidden = !isEnabled
 
+	saveEditModeState()
+	refreshSessionSourceButtons()
+
 	// The keyboard focus is dropped so a row that was only there for editing never keeps a highlight when the mode changes
 	clearProfileFocus()
 }
 
 function enterEditMode() {
-	if(!persons[activeHistory.at(-1)]){
-		return
-	}
-
 	setEditMode(true)
 	document.getElementById(`sessionSourceInput`).focus()
 }
@@ -6032,18 +6093,28 @@ function exitEditMode() {
 
 function updateSessionSource() {
 	sessionSourceText = document.getElementById(`sessionSourceInput`).value.trim()
+
+	saveEditModeState()
+	refreshSessionSourceButtons()
 }
 
-// Puts the session source in the empty box of a Source field, above the sources that are already there, and only while editing, when the source is already in one of the boxes it is not added again
-function fillEmptySourceField(textareaId) {
-	let textareaElement = document.getElementById(textareaId)
-	let existingText = textareaElement.value.trim()
+// Editing that was on when the page was left is on again, with an empty session source
+function restoreEditMode() {
+	let savedState = null
 
-	if(!isEditMode || sessionSourceText == `` || existingText.split(sourceSeparator).some((source) => normalizeSourceKey(source) == normalizeSourceKey(sessionSourceText))){
-		return
+	try {
+		savedState = JSON.parse(localStorage.getItem(editModeStorageKey))
+	} catch {}
+
+	if(savedState){
+		isEditMode = true
+		sessionSourceText = ``
+
+		document.body.classList.add(`editMode`)
+		document.getElementById(`editButton`).hidden = true
+		document.getElementById(`sessionSource`).hidden = false
+		document.getElementById(`sessionSourceInput`).value = ``
 	}
-
-	textareaElement.value = existingText == `` ? sessionSourceText : `${sessionSourceText}${sourceSeparator}${existingText}`
 }
 
 // Every function that opens an editor does nothing in read-only mode, the files that load after this one carry the same check at the top of their own editors
@@ -6056,29 +6127,6 @@ deletePerson = blockWhenReadOnly(deletePerson)
 openPersonDetails = blockWhenReadOnly(openPersonDetails)
 editProfileFocus = blockWhenReadOnly(editProfileFocus)
 
-// Another person, or the directory, is always shown read-only, saving and drawing the same person again keeps the mode
-let originalViewPersonForEditMode = viewPerson
-
-viewPerson = (...viewArguments) => {
-	let targetId = Number(viewArguments[0] ?? activeHistory.at(-1))
-
-	if(isEditMode && targetId !== editModePersonId){
-		setEditMode(false)
-	}
-
-	originalViewPersonForEditMode(...viewArguments)
-}
-
-let originalOpenDirectoryForEditMode = openDirectory
-
-openDirectory = () => {
-	if(isEditMode){
-		setEditMode(false)
-	}
-
-	originalOpenDirectoryForEditMode()
-}
-
 // Read-only keyboard navigation only stops on what can be read or followed, the name, gender, dates, headings and the dash of an empty list only exist to be edited
 let originalGetProfileNavTargetsForEditMode = getProfileNavTargets
 
@@ -6088,12 +6136,33 @@ getProfileNavTargets = () => {
 	return isEditMode ? targets : targets.filter((element) => !element.matches(`#name, #gender, #lifespan > .date, .heading, .entry.empty`))
 }
 
-// A header edit puts the session source in the Source box of the entry that is being saved when that box is still empty, the source stays with the name, the date or the gender and the General Note is never touched
-let fillSourceBeforeSave = (originalSave, textareaId) => (event) => {
-	fillEmptySourceField(textareaId)
-	originalSave(event)
+// The session source is emptied while editing stays on, the box and the buttons beside the sources of a field follow
+function clearSessionSource() {
+	if(sessionSourceText == `` && document.getElementById(`sessionSourceInput`).value == ``){
+		return
+	}
+
+	sessionSourceText = ``
+
+	document.getElementById(`sessionSourceInput`).value = ``
+
+	refreshSessionSourceButtons()
 }
 
-saveName = fillSourceBeforeSave(saveName, `nameNote`)
-saveDate = fillSourceBeforeSave(saveDate, `dateNote`)
-saveGender = fillSourceBeforeSave(saveGender, `genderNote`)
+// A different person on screen means a different source, so the session source is emptied when the person changes, showing the same person again after an edit keeps it, going to the directory counts as leaving the person
+let lastViewedPersonId = null
+let originalViewPersonForSessionSource = viewPerson
+
+viewPerson = (...viewArguments) => {
+	let id = Number(viewArguments[0] ?? activeHistory.at(-1))
+
+	if(id !== lastViewedPersonId){
+		clearSessionSource()
+	}
+
+	lastViewedPersonId = persons[id] ? id : null
+
+	return originalViewPersonForSessionSource(...viewArguments)
+}
+
+restoreEditMode()

@@ -1922,12 +1922,6 @@ function fillRelationsForm() {
 	let variant = getSelectedRelationsVariant()
 
 	document.getElementById(`relationsNote`).value = variant?.note ?? ``
-
-	// While editing, a source that is empty gets the session source, a source worked out by the page is never edited so it is left alone
-	if(variant && !variant.isAutoInferred){
-		fillEmptySourceField(`relationsNote`)
-	}
-
 	document.getElementById(`relationsCoParentSearch`).value = ``
 
 	fillPartnerDatesForm(variant)
@@ -2516,9 +2510,15 @@ function starRelationsVariant(event, index) {
 	renderRelationsEditor()
 }
 
-// Confirm turns a source that the page worked out, on its own or carried by a typed source, into a typed source that the user has checked, what the page worked out is taken off it, a note that the page wrote is dropped and a note the user wrote stays, and the source gets the star, isConfirmed marks it as checked so the page does not put what it worked out onto it again, the other side gets the same source when the dialog is saved, because every typed source is mirrored, and the link is not recorded as removed, because it is still there
+// Confirm turns a source that the page worked out, on its own or carried by a typed source, into a typed source that the user has checked, the session source is not added to it, what the page worked out is taken off it, a note that the page wrote is dropped and a note the user wrote stays, and the source gets the star, isConfirmed marks it as checked so the page does not put what it worked out onto it again, the other side gets the same source when the dialog is saved, because every typed source is mirrored, and the link is not recorded as removed, because it is still there
 function confirmRelationsVariant(event, index) {
 	event.stopPropagation()
+
+	confirmRelationsVariantAt(index)
+}
+
+// The confirming itself, shared by the Confirm pill and by adding a source to a source that carries something the page worked out
+function confirmRelationsVariantAt(index) {
 	syncRelationsFromForm()
 
 	let entry = getSelectedRelationsEntry()
@@ -2553,6 +2553,95 @@ function confirmRelationsVariant(event, index) {
 	fillRelationsForm()
 	renderRelationsDialog()
 }
+
+// Adding a source to a relation is the user checking it, so everything the page worked out for that person under this role is confirmed with it, whichever kind of link it is, a source that has no kind yet takes the kind of what the page worked out, a typed source of the same kind takes over the row that the page worked out, it is dropped and the typed source is marked as checked so the page does not put it back, a typed source that carries an inference is confirmed as it is, every other inferred row is confirmed as its own row with the Confirm pill, and the source that was added stays as the user typed it
+function confirmRelationsInferenceForAddedSource() {
+	syncRelationsFromForm()
+
+	let entry = getSelectedRelationsEntry()
+	let variant = getSelectedRelationsVariant()
+
+	if(!entry || !variant || variant.isAutoInferred || typeof variant.note != `string` || variant.note == ``){
+		return
+	}
+
+	let isInferred = (entryVariant) => entryVariant !== variant && (entryVariant.isAutoInferred || entryVariant.hasInference === true)
+
+	if(variant.hasInference !== true && !entry.variants.some(isInferred)){
+		return
+	}
+
+	let preferredVariant = entry.variants[entry.preferredVariantIndex]
+	let inferredVariants = entry.variants.filter((entryVariant) => entryVariant.isAutoInferred && entryVariant !== variant)
+	let hasConfirmed = false
+
+	if(variant.subtype === `unknown` && variant.hasInference !== true && variant.isConfirmed !== true){
+		let adoptedVariant = inferredVariants.find((entryVariant) => entryVariant.subtype !== `unknown`)
+
+		if(adoptedVariant){
+			variant.subtype = adoptedVariant.subtype
+		}
+	}
+
+	let takenOverVariants = inferredVariants.filter((entryVariant) => entryVariant.subtype === variant.subtype)
+
+	if(variant.hasInference !== true && takenOverVariants.length > 0){
+		entry.variants = entry.variants.filter((entryVariant) => !takenOverVariants.includes(entryVariant))
+
+		variant.isConfirmed = true
+		hasConfirmed = true
+	}
+
+	if(variant.hasInference === true){
+		confirmRelationsVariantAt(entry.variants.indexOf(variant))
+	}
+
+	for(let otherVariant of entry.variants.filter(isInferred)){
+		confirmRelationsVariantAt(entry.variants.indexOf(otherVariant))
+	}
+
+	if(hasConfirmed && entry.personId != null){
+		relationsDraft.confirmedKeys.add(buildBlockedInferenceKey(relationsDraft.role, entry.personId))
+	}
+
+	entry.preferredVariantIndex = Math.max(entry.variants.indexOf(entry.variants.includes(preferredVariant) ? preferredVariant : variant), 0)
+	relationsDraft.selectedVariantIndex = entry.variants.indexOf(variant)
+
+	fillRelationsForm()
+	renderRelationsDialog()
+}
+
+// The box is hidden for a source that the page worked out, so only the Use session source button can add a source to it, using it confirms that source, the session source becomes its own source and the Confirm pill is not needed, the note that the page wrote for it is dropped as it is when confirming with the pill
+function confirmRelationsVariantForSessionSource() {
+	let entry = getSelectedRelationsEntry()
+	let variant = getSelectedRelationsVariant()
+
+	if(!entry || !variant || !variant.isAutoInferred || sessionSourceText == ``){
+		return
+	}
+
+	confirmRelationsVariantAt(entry.variants.indexOf(variant))
+
+	variant.note = sessionSourceText
+
+	fillRelationsForm()
+	renderRelationsDialog()
+	confirmRelationsInferenceForAddedSource()
+}
+
+document.addEventListener(`sourceadded`, (event) => {
+	if(event.target.id != `relationsNote`){
+		return
+	}
+
+	if(getSelectedRelationsVariant()?.isAutoInferred){
+		confirmRelationsVariantForSessionSource()
+
+		return
+	}
+
+	confirmRelationsInferenceForAddedSource()
+})
 
 // Any source can be removed, a typed one or one the page worked out, the star and the selection follow their sources, the star falls back to the first source when its own is removed, and an entry with no source left is removed
 function removeRelationsVariant(event, index) {
@@ -2963,11 +3052,6 @@ function materializePendingPeople() {
 // The typed sources are written to the person and mirrored on the other side, the ones that were taken out are taken out of the other side first so a person who changes role is not left linked twice, the lists then take the dialog's copy, which still holds the sources the page worked out, and what can be worked out is worked out for the person and everyone who was touched, then viewPerson redraws the page and saves, a link that the page had worked out and that the dialog took away is recorded on both sides, so the page does not work it out again, and a person who was added by hand in the dialog is taken off that record again, a typed source whose kind of link matches a source that the page worked out on its own absorbs it before anything is worked out again
 function saveRelations(event) {
 	event.preventDefault()
-
-	if(getSelectedRelationsVariant() && !getSelectedRelationsVariant().isAutoInferred){
-		fillEmptySourceField(`relationsNote`)
-	}
-
 	syncRelationsFromForm()
 
 	let activeId = activeHistory.at(-1)

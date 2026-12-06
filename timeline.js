@@ -662,8 +662,6 @@ function openLifeEventDialog(customEventId = null) {
 	document.getElementById(`lifeEventEndTitle`).value = customEvent?.endTitle ?? ``
 	document.getElementById(`lifeEventNote`).value = customEvent?.note ?? ``
 
-	fillEmptySourceField(`lifeEventNote`)
-
 	document.getElementById(`lifeEventDelete`).hidden = !customEvent
 
 	writeLifeEventDateTexts(`lifeEventStart`, getLifeEventDateTexts(customEvent?.date))
@@ -753,7 +751,6 @@ function getLifeEventDraftIssue(startTexts, endTexts) {
 // Saves the event as one custom event on the person, with its end when there is one, so clearing the end date makes it a single event again and adding one makes it a pair, its significance is the one that was chosen, and the line of time and the list are drawn again
 function saveLifeEvent(event) {
 	event.preventDefault()
-	fillEmptySourceField(`lifeEventNote`)
 
 	let person = persons[lifeEventDraft.personId]
 

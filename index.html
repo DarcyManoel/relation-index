@@ -43,12 +43,12 @@
 					<div id="lifespan"></div>
 				</div>
 				<div id="headerAbout"></div>
-				<!-- top-right of the header island, the Edit button is swapped in place for the Session Source box and Done while the profile is in Edit Mode -->
+				<!-- top-right of the header island, the Edit button is swapped in place for the Session Source box and Stop editing while the profile is in Edit Mode -->
 				<div id="editControls">
 					<button type="button" id="editButton" onclick="enterEditMode()">Edit</button>
 					<div id="sessionSource" hidden>
 						<input id="sessionSourceInput" type="text" placeholder="Session source URL or citation..." autocomplete="off" aria-label="Session source" oninput="updateSessionSource()">
-						<button type="button" id="doneButton" onclick="exitEditMode()">Done</button>
+						<button type="button" id="doneButton" onclick="exitEditMode()">Stop editing</button>
 					</div>
 				</div>
 			</div>
@@ -121,7 +121,7 @@
 				</div>
 				<div class="sourceIsland">
 					<div class="heading">Sources</div>
-					<textarea id="nameNote" placeholder="Add a source, paste a link or type @ to mention a person" rows="2" autocomplete="off"></textarea>
+					<textarea id="nameNote" placeholder="Add a source, link or @person" rows="2" autocomplete="off"></textarea>
 					<div class="linkInputs" id="nameLinks"></div>
 				</div>
 			</form>
@@ -172,7 +172,7 @@
 				</div>
 				<div class="sourceIsland">
 					<div class="heading">Sources</div>
-					<textarea id="genderNote" placeholder="Add a source, paste a link or type @ to mention a person" rows="2" autocomplete="off"></textarea>
+					<textarea id="genderNote" placeholder="Add a source, link or @person" rows="2" autocomplete="off"></textarea>
 					<div class="linkInputs" id="genderLinks"></div>
 				</div>
 			</form>
@@ -200,7 +200,7 @@
 				</div>
 				<div class="sourceIsland">
 					<div class="heading">Sources</div>
-					<textarea id="dateNote" placeholder="Add a source, paste a link or type @ to mention a person" rows="2" autocomplete="off"></textarea>
+					<textarea id="dateNote" placeholder="Add a source, link or @person" rows="2" autocomplete="off"></textarea>
 					<div class="linkInputs" id="dateLinks"></div>
 				</div>
 			</form>
@@ -248,7 +248,7 @@
 				</div>
 				<div class="sourceIsland">
 					<div class="heading">Sources<span id="relationsSourceCaption"></span></div>
-					<textarea id="relationsNote" placeholder="Add a source, paste a link or type @ to mention a person" rows="2" autocomplete="off"></textarea>
+					<textarea id="relationsNote" placeholder="Add a source, link or @person" rows="2" autocomplete="off"></textarea>
 					<!-- the code of this dialog still sets properties of this element, so it has to exist, it is never shown and is always empty, see tags.css -->
 					<div class="linkInputs" id="relationsLinks"></div>
 				</div>
@@ -349,7 +349,7 @@
 				</div>
 				<div class="sourceIsland">
 					<div class="heading">Sources</div>
-					<textarea id="lifeEventNote" placeholder="Add a source, paste a link or type @ to mention a person" rows="2" autocomplete="off"></textarea>
+					<textarea id="lifeEventNote" placeholder="Add a source, link or @person" rows="2" autocomplete="off"></textarea>
 					<div class="linkInputs" id="lifeEventLinks"></div>
 				</div>
 			</form>
@@ -378,7 +378,7 @@
 				</div>
 				<div class="sourceIsland">
 					<div class="heading">Sources</div>
-					<textarea id="placeNote" placeholder="Add a source, paste a link or type @ to mention a person" rows="2" autocomplete="off"></textarea>
+					<textarea id="placeNote" placeholder="Add a source, link or @person" rows="2" autocomplete="off"></textarea>
 					<div class="linkInputs" id="placeLinks"></div>
 				</div>
 			</form>

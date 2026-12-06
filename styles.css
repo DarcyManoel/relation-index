@@ -4231,8 +4231,36 @@ body dialog:is(#nameDialog, #dateDialog, #genderDialog, #relationsDialog, #place
 					text-transform: none;
 				}
 			}
-			>textarea{
+			>.sourceInput{
+				display: flex;
 				flex: none;
+				gap: .5em;
+				>textarea{
+					flex: 1;
+					min-width: 0;
+				}
+				>.sessionSourceButton{
+					background: black;
+					border: none;
+					border-radius: .75em;
+					color: white;
+					cursor: pointer;
+					flex: none;
+					font: inherit;
+					font-size: .85em;
+					line-height: 1.2;
+					margin-left: auto;
+					padding: .5em .8em;
+					width: 6.5em;
+					&:hover:not(:disabled){
+						background: #333;
+					}
+					&:disabled{
+						background: rgba(200, 200, 200, .5);
+						color: grey;
+						cursor: not-allowed;
+					}
+				}
 			}
 			>.sourceEntries{
 				display: flex;
