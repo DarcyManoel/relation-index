@@ -55,7 +55,8 @@ body{
 		}
 		>div:last-child{
 			justify-content: flex-end;
-			&:hover>#exportNote{
+			>#export:hover~#exportNote,
+			>#import:hover~#exportNote{
 				opacity: 1;
 				visibility: visible;
 			}
@@ -77,13 +78,16 @@ body{
 			}
 		}
 		#back{
+			animation: toolbarButtonRelease .5s;
 			aspect-ratio: 1;
 			backdrop-filter: none;
 			background: none;
 			box-shadow: none;
 			padding: 0;
 			position: relative;
+			transition: .5s, z-index 0s;
 			user-select: none;
+			z-index: 1;
 			>.pill{
 				backdrop-filter: blur(12px);
 				background: rgba(255, 255, 255, .78);
@@ -118,7 +122,8 @@ body{
 				}
 			}
 			&:hover{
-				z-index: 2;
+				animation: none;
+				z-index: 3;
 				>.pill{
 					background: rgba(255, 255, 255, .95);
 					border-radius: 1em;
@@ -178,13 +183,16 @@ body{
 			}
 		}
 		#directoryButton{
+			animation: toolbarButtonRelease .5s;
 			aspect-ratio: 1;
 			backdrop-filter: none;
 			background: none;
 			box-shadow: none;
 			padding: 0;
 			position: relative;
+			transition: .5s, z-index 0s;
 			user-select: none;
+			z-index: 1;
 			>.pill{
 				backdrop-filter: blur(12px);
 				background: rgba(255, 255, 255, .78);
@@ -219,7 +227,8 @@ body{
 				}
 			}
 			&:hover{
-				z-index: 2;
+				animation: none;
+				z-index: 3;
 				>.pill{
 					background: rgba(255, 255, 255, .95);
 					border-radius: 1em;
@@ -232,12 +241,15 @@ body{
 			}
 		}
 		#add{
+			animation: toolbarButtonRelease .5s;
 			aspect-ratio: 1;
 			backdrop-filter: none;
 			background: none;
 			box-shadow: none;
 			padding: 0;
 			position: relative;
+			transition: .5s, z-index 0s;
+			z-index: 1;
 			>.pill{
 				backdrop-filter: blur(12px);
 				background: rgba(255, 255, 255, .78);
@@ -268,6 +280,8 @@ body{
 				}
 			}
 			&:hover{
+				animation: none;
+				z-index: 3;
 				>.pill{
 					background: rgba(255, 255, 255, .95);
 					border-radius: 1em;
@@ -281,13 +295,16 @@ body{
 		}
 		#export,
 		#import{
+			animation: toolbarButtonRelease .5s;
 			aspect-ratio: 1;
 			backdrop-filter: none;
 			background: none;
 			box-shadow: none;
 			padding: 0;
 			position: relative;
+			transition: .5s, z-index 0s;
 			user-select: none;
+			z-index: 1;
 			&.busy{
 				cursor: progress;
 				>.pill{
@@ -339,6 +356,8 @@ body{
 				}
 			}
 			&:hover{
+				animation: none;
+				z-index: 3;
 				>.pill{
 					background: rgba(255, 255, 255, .95);
 					border-radius: 1em;
@@ -3041,13 +3060,16 @@ body #profile #header{
 }
 body #toolbar #mapButton,
 body #toolbar #treeButton{
+	animation: toolbarButtonRelease .5s;
 	aspect-ratio: 1;
 	backdrop-filter: none;
 	background: none;
 	box-shadow: none;
 	padding: 0;
 	position: relative;
+	transition: .5s, z-index 0s;
 	user-select: none;
+	z-index: 1;
 	>.pill{
 		backdrop-filter: blur(12px);
 		background: rgba(255, 255, 255, .78);
@@ -3082,7 +3104,8 @@ body #toolbar #treeButton{
 		}
 	}
 	&:hover{
-		z-index: 2;
+		animation: none;
+		z-index: 3;
 		>.pill{
 			background: rgba(255, 255, 255, .95);
 			border-radius: 1em;
@@ -3575,13 +3598,16 @@ body dialog#mapDialog{
 	}
 }
 body #toolbar #printButton{
+	animation: toolbarButtonRelease .5s;
 	aspect-ratio: 1;
 	backdrop-filter: none;
 	background: none;
 	box-shadow: none;
 	padding: 0;
 	position: relative;
+	transition: .5s, z-index 0s;
 	user-select: none;
+	z-index: 1;
 	>.pill{
 		backdrop-filter: blur(12px);
 		background: rgba(255, 255, 255, .78);
@@ -3616,7 +3642,8 @@ body #toolbar #printButton{
 		}
 	}
 	&:hover{
-		z-index: 2;
+		animation: none;
+		z-index: 3;
 		>.pill{
 			background: rgba(255, 255, 255, .95);
 			border-radius: 1em;
@@ -4673,5 +4700,11 @@ body dialog#treeDialog{
 	opacity: .8;
 	&[hidden]{
 		display: none;
+	}
+}
+@keyframes toolbarButtonRelease{
+	0%,
+	100%{
+		z-index: 2;
 	}
 }
