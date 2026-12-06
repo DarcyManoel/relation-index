@@ -16,6 +16,7 @@
 				<div id="recent"></div>
 				<div id="directoryButton" onclick="openDirectory()"><div class="pill"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7h11M9 12h11M9 17h11"/><path d="M4 7h.01M4 12h.01M4 17h.01"/></svg></span><span class="label">Directory</span></div></div>
 				<div id="mapButton" onclick="openMapDialog()"><div class="pill"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6-5.3-6-10a6 6 0 0 1 12 0c0 4.7-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></svg></span><span class="label">Map</span></div></div>
+				<div id="treeButton" onclick="openTreeDialog()"><div class="pill"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2.2"/><circle cx="5.5" cy="19" r="2.2"/><circle cx="18.5" cy="19" r="2.2"/><path d="M12 7.2V12M12 12H5.5V16.8M12 12h7v4.8"/></svg></span><span class="label">Tree</span></div></div>
 			</div>
 			<!-- center align -->
 			<div>
@@ -433,6 +434,21 @@
 			<div class="mapBody">
 				<div id="mapCanvas"></div>
 				<div class="mapLegend" id="mapLegend" hidden></div>
+			</div>
+		</dialog>
+		<dialog id="treeDialog">
+			<div class="treeHeader">
+				<div class="title" id="treeTitle">Family tree</div>
+				<button type="button" id="treeResetButton" onclick="resetTreeFocus()" hidden>Reset to Active Profile</button>
+				<div class="choice selected" id="treeGrandchildrenToggle" onclick="toggleTreeGrandchildren()" hidden>Grandchildren</div>
+				<span class="hint">Click a person to centre the tree on them, click the centred person to open their profile</span>
+				<button type="button" class="close" onclick="closeTreeDialog()">Close</button>
+			</div>
+			<div class="treeBody">
+				<div class="treeViewport" id="treeViewport" onscroll="updateTreeScrollHint()">
+					<div class="treeCanvas" id="treeCanvas"></div>
+				</div>
+				<div class="treeScrollHint" id="treeScrollHint" hidden></div>
 			</div>
 		</dialog>
 	</body>
