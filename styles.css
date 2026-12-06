@@ -4656,3 +4656,12 @@ body dialog#treeDialog{
 		}
 	}
 }
+.sourceAddedAt{
+	color: grey;
+	display: block;
+	font-size: .75em;
+	opacity: .8;
+	&[hidden]{
+		display: none;
+	}
+}

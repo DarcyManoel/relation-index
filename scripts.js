@@ -3368,6 +3368,10 @@ function sanitizeTags(person) {
 	} else {
 		delete person.note
 	}
+
+	if(noteText == `` || !isValidSourceAddedAt(person.noteSourceAddedAt)){
+		delete person.noteSourceAddedAt
+	}
 }
 
 // A note or a source is one text now, the separate links of an older version are put at the end of that text, each as a source of its own, an address that is already in the text is not added twice, the links list of the person is removed, and the links of the relations, places and events become an empty list again because other code of the page expects the list to be there, this is done on every load and import so nothing that was saved is ever lost
@@ -3699,6 +3703,8 @@ function openPersonDetails() {
 
 	document.getElementById(`personDetailsTitle`).textContent = `Edit ${getNameLabel(person)}`
 	document.getElementById(`personNote`).value = person.note ?? ``
+	document.getElementById(`personNoteAddedAt`).textContent = person.note && isValidSourceAddedAt(person.noteSourceAddedAt) ? `Added ${formatSourceAddedAt(person.noteSourceAddedAt)}` : ``
+	document.getElementById(`personNoteAddedAt`).hidden = !(person.note && isValidSourceAddedAt(person.noteSourceAddedAt))
 	document.getElementById(`personTagInput`).value = ``
 
 	renderPersonTagPills()
@@ -3860,8 +3866,18 @@ function savePersonDetails(event) {
 
 	addPersonDraftTag(document.getElementById(`personTagInput`).value)
 
+	let previousNoteText = person.note ?? ``
+	let newNoteText = document.getElementById(`personNote`).value
+	let noteSourceAddedAt = getSourceAddedAt(previousNoteText, newNoteText, person.noteSourceAddedAt)
+
 	person.tags = [...personDetailsDraftTags]
-	person.note = document.getElementById(`personNote`).value
+	person.note = newNoteText
+
+	if(noteSourceAddedAt){
+		person.noteSourceAddedAt = noteSourceAddedAt
+	} else {
+		delete person.noteSourceAddedAt
+	}
 
 	sanitizeTags(person)
 	saveData()
@@ -3913,6 +3929,70 @@ function trimNoteUrl(url) {
 }
 
 // The note of the header, every piece of text is escaped on its own, a mention is a link to the person with the name they have now, a mention of a deleted person is plain text, and a web address is drawn like every other link of the page
+// How often every word is in a text, in lower case, so that two texts can be compared without caring about the order of their words
+function countSourceWords(text) {
+	let wordCounts = new Map()
+
+	for(let word of `${text ?? ``}`.toLowerCase().split(/\s+/)){
+		if(word != ``){
+			wordCounts.set(word, (wordCounts.get(word) ?? 0) + 1)
+		}
+	}
+
+	return wordCounts
+}
+
+// A source is new when the text now has a word, a web address or a mention more often than the text before it did, taking something away or putting what was there in another order is not adding
+function hasAddedSourceContent(previousText, newText) {
+	let previousCounts = countSourceWords(previousText)
+
+	for(let [word, count] of countSourceWords(newText)){
+		if(count > (previousCounts.get(word) ?? 0)){
+			return true
+		}
+	}
+
+	return false
+}
+
+function isValidSourceAddedAt(value) {
+	return typeof value == `string` && value != `` && !Number.isNaN(Date.parse(value))
+}
+
+// The moment a source was added is the moment of the save that added it, a source that was only kept, or only made shorter, keeps the moment that it had, a source that never had one never gets one made up, and a record with no source left has none
+function getSourceAddedAt(previousText, newText, previousAddedAt) {
+	if(`${newText ?? ``}`.trim() == ``){
+		return null
+	}
+
+	if(hasAddedSourceContent(previousText, newText)){
+		return new Date().toISOString()
+	}
+
+	return isValidSourceAddedAt(previousAddedAt) ? previousAddedAt : null
+}
+
+// Written in the time of the person looking at it, 6 Dec 2026, 4:34 PM
+function formatSourceAddedAt(isoText) {
+	let date = new Date(isoText)
+	let monthNames = [`Jan`, `Feb`, `Mar`, `Apr`, `May`, `Jun`, `Jul`, `Aug`, `Sep`, `Oct`, `Nov`, `Dec`]
+
+	if(Number.isNaN(date.getTime())){
+		return ``
+	}
+
+	let hour = date.getHours() % 12 == 0 ? 12 : date.getHours() % 12
+
+	return `${date.getDate()} ${monthNames[date.getMonth()]} ${date.getFullYear()}, ${hour}:${`${date.getMinutes()}`.padStart(2, `0`)} ${date.getHours() < 12 ? `AM` : `PM`}`
+}
+
+// The small grey line under a source, nothing when the source has no recorded moment
+function buildSourceAddedAtHtml(isoText) {
+	let addedAtText = isValidSourceAddedAt(isoText) ? formatSourceAddedAt(isoText) : ``
+
+	return addedAtText == `` ? `` : `<span class="sourceAddedAt">Added ${escapeHtml(addedAtText)}</span>`
+}
+
 function buildNoteHtml(noteText) {
 	let sourceTexts = noteText.split(/\r?\n---\r?\n/)
 
@@ -4303,18 +4383,21 @@ function buildSourceEntryTextHtml(storedText) {
 }
 
 // A row of one web address is its address without the https:// as a link, and the whole address in small grey letters under it, any other source is its text, with the mentions as names
-function buildSourceEntryHtml(sourceText, index) {
+function buildSourceEntryHtml(sourceText, index, addedAtHtml = ``) {
 	let trimmedText = sourceText.trim()
 	let isAddress = isWebAddress(trimmedText) && !/\s/.test(trimmedText)
 	let bodyHtml = isAddress
 		? `<a class="title" href="${escapeHtml(trimmedText)}" target="_blank" rel="noopener noreferrer">${escapeHtml(trimmedText.replace(/^https?:\/\/(?:www\.)?/i, ``).replace(/\/+$/, ``))}</a><div class="full" title="${escapeHtml(trimmedText)}">${escapeHtml(trimmedText)}</div>`
 		: `<div class="title text">${buildSourceEntryTextHtml(trimmedText)}</div>`
 
-	return `<div class="sourceEntry" data-index="${index}"><div class="body">${bodyHtml}</div><button type="button" class="edit" title="Edit this source">Edit</button></div>`
+	return `<div class="sourceEntry" data-index="${index}"><div class="body">${bodyHtml}${addedAtHtml}</div><button type="button" class="edit" title="Edit this source">Edit</button></div>`
 }
 
 function renderSourceEntries(list) {
-	list.entriesElement.innerHTML = list.sources.map(buildSourceEntryHtml).join(``)
+	let addedAtHtml = list.sources.length > 0 ? buildSourceAddedAtHtml(list.addedAt) : ``
+
+	// The moment is of the newest source, which is the first row because a source that is added goes in at the top
+	list.entriesElement.innerHTML = list.sources.map((sourceText, index) => buildSourceEntryHtml(sourceText, index, index == 0 ? addedAtHtml : ``)).join(``)
 	list.entriesElement.classList.toggle(`locked`, list.primaryElement.disabled)
 
 	updateSessionSourceButton(list)
@@ -4449,9 +4532,25 @@ function startSourceEntryEdit(list, index) {
 function setSourceList(list, storedText) {
 	list.sources = removeRepeatedSources(storedText.split(/\r?\n---\r?\n/))
 
+	// A new text has no moment until the dialog says which one it has, so one record's moment is never shown under another record's sources
+	list.addedAt = null
+
 	textareaValueDescriptor.set.call(list.primaryElement, ``)
 
 	list.editors[0].mentions = []
+
+	renderSourceEntries(list)
+}
+
+// The dialog tells the field when the source that it just filled in was added, it is shown in grey under the newest source, nothing is shown for a record that has none
+function setSourceListAddedAt(primaryElement, addedAtText) {
+	let list = sourceLists.find((candidateList) => candidateList.primaryElement === primaryElement)
+
+	if(!list){
+		return
+	}
+
+	list.addedAt = isValidSourceAddedAt(addedAtText) ? addedAtText : null
 
 	renderSourceEntries(list)
 }
@@ -4480,6 +4579,7 @@ function attachSourceList(primaryElement) {
 	let list = {
 		primaryElement : primaryElement,
 		editors : [sourceEditors.get(primaryElement)],
+		addedAt : null,
 		entriesElement : entriesElement,
 		sessionSourceButton : sessionSourceButton,
 		sources : []

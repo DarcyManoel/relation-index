@@ -160,13 +160,15 @@ function sanitizePlace(place) {
 
 	let fromYear = sanitizePlaceYear(place.fromYear)
 	let toYear = sanitizePlaceYear(place.toYear)
+	let hasNote = typeof place.note == `string` && place.note.trim() != ``
 
 	return {
 		name : name,
 		kind : placeKinds.includes(place.kind) ? place.kind : `other`,
 		...(fromYear == null ? {} : { fromYear : fromYear }),
 		...(toYear == null ? {} : { toYear : toYear }),
-		...(typeof place.note == `string` && place.note.trim() != `` ? { note : place.note.trim() } : {}),
+		...(hasNote ? { note : place.note.trim() } : {}),
+		...(hasNote && isValidSourceAddedAt(place.sourceAddedAt) ? { sourceAddedAt : place.sourceAddedAt } : {}),
 		links : sanitizeLinks(place)
 	}
 }
@@ -332,6 +334,8 @@ function getBlankPlaceDraft() {
 		fromYearText : ``,
 		toYearText : ``,
 		note : ``,
+		baselineNote : ``,
+		sourceAddedAt : null,
 		links : []
 	}
 }
@@ -348,6 +352,8 @@ function getPlaceDraftFromPlace(place) {
 		fromYearText : fromYear == null ? `` : `${fromYear}`.padStart(4, `0`),
 		toYearText : toYear == null ? `` : `${toYear}`.padStart(4, `0`),
 		note : place.note ?? ``,
+		baselineNote : place.note ?? ``,
+		sourceAddedAt : place.sourceAddedAt ?? null,
 		links : [...place.links]
 	}
 }
@@ -455,6 +461,8 @@ function fillPlacesForm() {
 	document.getElementById(`placeFromYear`).value = entry?.fromYearText ?? ``
 	document.getElementById(`placeToYear`).value = entry?.toYearText ?? ``
 	document.getElementById(`placeNote`).value = entry?.note ?? ``
+
+	setSourceListAddedAt(document.getElementById(`placeNote`), entry?.sourceAddedAt)
 
 	updatePlaceYearInputs()
 }
@@ -710,6 +718,7 @@ function savePlaces(event) {
 			fromYear : entry.fromYearText == `` ? null : Number(entry.fromYearText),
 			toYear : entry.toYearText == `` ? null : Number(entry.toYearText),
 			note : entry.note,
+			sourceAddedAt : getSourceAddedAt(entry.baselineNote ?? ``, entry.note, entry.sourceAddedAt),
 			links : entry.links
 		}))
 	}

@@ -466,6 +466,7 @@ function sanitizeRelationVariant(role, variant) {
 		subtype : subtype,
 		links : sanitizeLinks(variant),
 		note : typeof variant.note == `string` && variant.note != `` ? variant.note : null,
+		...(variant.isAutoInferred !== true && typeof variant.note == `string` && variant.note != `` && isValidSourceAddedAt(variant.sourceAddedAt) ? { sourceAddedAt : variant.sourceAddedAt } : {}),
 		isAutoInferred : variant.isAutoInferred === true,
 		inferenceId : typeof variant.inferenceId == `string` ? variant.inferenceId : blankVariant.inferenceId,
 		derivedFrom : Array.isArray(variant.derivedFrom) ? variant.derivedFrom.filter((key) => typeof key == `string`) : blankVariant.derivedFrom,
@@ -1873,6 +1874,13 @@ function openRelationsDialog(initialRole = `parents`) {
 
 	for(let role of relationRoles){
 		relationsDraft.entries[role] = JSON.parse(JSON.stringify(person.relations?.[role] ?? [])).filter(isRenderableRelationEntry)
+
+		// What each source said when the dialog opened, kept on the copy only so that saving can tell whether a source was added, a source the page worked out has no source of the user so it starts from nothing
+		for(let entry of relationsDraft.entries[role]){
+			for(let variant of entry.variants){
+				variant.baselineNote = variant.isAutoInferred ? `` : variant.note ?? ``
+			}
+		}
 	}
 
 	// The other parent of a child is whoever else is listed as a parent of that child, it is kept on the copy of the entry as coParent, with the one that was there when the dialog opened as originalCoParent, so saving knows whether it was changed or removed, neither is ever written to the person
@@ -1922,6 +1930,9 @@ function fillRelationsForm() {
 	let variant = getSelectedRelationsVariant()
 
 	document.getElementById(`relationsNote`).value = variant?.note ?? ``
+
+	setSourceListAddedAt(document.getElementById(`relationsNote`), variant?.isAutoInferred ? null : variant?.sourceAddedAt)
+
 	document.getElementById(`relationsCoParentSearch`).value = ``
 
 	fillPartnerDatesForm(variant)
@@ -3101,6 +3112,23 @@ function saveRelations(event) {
 					role : role,
 					targetId : existingEntry.personId
 				})
+			}
+		}
+	}
+
+	// The moment of a source is made when it is saved, from what it said when the dialog opened, and the copy that was only there for that is taken off
+	for(let role of relationRoles){
+		for(let entry of relationsDraft.entries[role]){
+			for(let variant of entry.variants){
+				let sourceAddedAt = variant.isAutoInferred ? null : getSourceAddedAt(variant.baselineNote ?? ``, variant.note ?? ``, variant.sourceAddedAt)
+
+				if(sourceAddedAt){
+					variant.sourceAddedAt = sourceAddedAt
+				} else {
+					delete variant.sourceAddedAt
+				}
+
+				delete variant.baselineNote
 			}
 		}
 	}

@@ -519,6 +519,7 @@ function sanitizeCustomEvent(customEvent, usedIds) {
 		date : date,
 		...(endTitle != `` && endDate ? { endTitle : endTitle, endDate : endDate } : {}),
 		...(note == `` ? {} : { note : note }),
+		...(note != `` && isValidSourceAddedAt(customEvent.sourceAddedAt) ? { sourceAddedAt : customEvent.sourceAddedAt } : {}),
 		links : sanitizeLinks(customEvent)
 	}
 }
@@ -662,6 +663,8 @@ function openLifeEventDialog(customEventId = null) {
 	document.getElementById(`lifeEventEndTitle`).value = customEvent?.endTitle ?? ``
 	document.getElementById(`lifeEventNote`).value = customEvent?.note ?? ``
 
+	setSourceListAddedAt(document.getElementById(`lifeEventNote`), customEvent?.sourceAddedAt)
+
 	document.getElementById(`lifeEventDelete`).hidden = !customEvent
 
 	writeLifeEventDateTexts(`lifeEventStart`, getLifeEventDateTexts(customEvent?.date))
@@ -769,6 +772,7 @@ function saveLifeEvent(event) {
 	}
 
 	let hasEnd = !isLifeEventDateTextsEmpty(endTexts)
+	let previousEvent = (person.customEvents ?? []).find((candidateEvent) => candidateEvent.id == lifeEventDraft.eventId)
 	let customEvent = sanitizeCustomEvent({
 		id : lifeEventDraft.eventId ?? generateLifeEventId(),
 		title : document.getElementById(`lifeEventStartTitle`).value,
@@ -776,6 +780,7 @@ function saveLifeEvent(event) {
 		endTitle : hasEnd ? document.getElementById(`lifeEventEndTitle`).value : ``,
 		endDate : hasEnd ? buildLifeEventDateFromTexts(endTexts) : null,
 		note : document.getElementById(`lifeEventNote`).value,
+		sourceAddedAt : getSourceAddedAt(previousEvent?.note ?? ``, document.getElementById(`lifeEventNote`).value, previousEvent?.sourceAddedAt),
 		links : readDynamicLinks(`lifeEventLinks`)
 	}, new Set())
 	let customEvents = person.customEvents ?? []
