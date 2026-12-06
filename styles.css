@@ -4395,8 +4395,7 @@ body dialog#treeDialog{
 			font-weight: bold;
 			margin-right: .25em;
 		}
-		>button,
-		>.choice{
+		>button{
 			background: rgba(200, 200, 200, .3);
 			border: none;
 			border-radius: .75em;
@@ -4410,10 +4409,6 @@ body dialog#treeDialog{
 			}
 			&.close{
 				margin-left: auto;
-			}
-			&.selected{
-				background: rgba(200, 200, 200, .5);
-				box-shadow: inset 0 0 0 .1em black;
 			}
 			&[hidden]{
 				display: none;
@@ -4455,13 +4450,15 @@ body dialog#treeDialog{
 				background: transparent;
 			}
 			>.treeCanvas{
-				--tierGap: 3.5em;
+				--divisionHeight: 9.5em;
 				align-items: center;
+				box-sizing: border-box;
 				display: flex;
 				flex-direction: column;
-				gap: var(--tierGap);
+				justify-content: center;
+				min-height: 100%;
 				min-width: 100%;
-				padding: 2em;
+				padding: 1em 2em;
 				position: relative;
 				width: max-content;
 				.treeLines{
@@ -4475,48 +4472,53 @@ body dialog#treeDialog{
 						stroke: rgba(128, 128, 128, .55);
 						stroke-linecap: round;
 						stroke-width: .14em;
-						&.union{
-							stroke: rgba(60, 60, 60, .7);
-						}
-						&.dashed{
-							stroke-dasharray: .5em .4em;
-						}
 					}
 				}
 				.treeRow{
 					align-items: flex-start;
 					display: flex;
-					gap: 1em;
+					flex: none;
 					justify-content: center;
+					min-width: max-content;
 					&.ancestors{
 						align-items: stretch;
-						gap: 3em;
-					}
-					&.descendants{
-						gap: 3em;
 					}
 				}
 				.treeGroup,
 				.treeNode{
 					align-items: center;
 					display: flex;
+					flex: none;
 					flex-direction: column;
-					gap: var(--tierGap);
+					padding: 0 .5em;
 				}
 				.treeGroup{
 					justify-content: flex-end;
+					>.treeRow{
+						align-items: stretch;
+					}
 				}
-				.treeBranch{
+				.treeCell{
 					align-items: center;
 					display: flex;
-					flex-direction: column;
-					gap: .25em;
-					>.label{
-						color: grey;
-						font-size: .75em;
-						letter-spacing: .1em;
-						text-transform: uppercase;
-					}
+					flex: none;
+					height: var(--divisionHeight);
+					justify-content: center;
+					padding: 0 .5em;
+				}
+				.treeCouple{
+					align-items: center;
+					display: flex;
+					flex: none;
+				}
+				.treeEmptyDivision{
+					align-items: center;
+					color: grey;
+					display: flex;
+					flex: none;
+					font-size: .85em;
+					height: var(--divisionHeight);
+					justify-content: center;
 				}
 				.treeEmpty{
 					color: grey;
@@ -4546,14 +4548,22 @@ body dialog#treeDialog{
 					&.focus{
 						box-shadow: 0 0 0 .14em black, 0 .3em 1em rgba(0, 0, 0, .15);
 					}
-					&.placeholder{
-						background: rgba(200, 200, 200, .2);
-						box-shadow: inset 0 0 0 .1em rgba(200, 200, 200, .6);
-						color: grey;
-						cursor: default;
-						font-size: .85em;
-						justify-content: center;
-						text-align: center;
+					&.wing{
+						background: rgba(246, 246, 246, .95);
+						border-radius: 0 .75em .75em 0;
+						font-size: .9em;
+						margin-left: -.6em;
+						padding-left: 1.4em;
+						width: 12.5em;
+						z-index: 0;
+						&:hover,
+						&:focus-visible{
+							background: white;
+							border-radius: 0 1em 1em 0;
+						}
+						&.separated{
+							box-shadow: inset 0 0 0 .1em rgba(160, 160, 160, .5);
+						}
 					}
 					>.badge{
 						--ink: #808080;

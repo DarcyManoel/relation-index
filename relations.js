@@ -4429,7 +4429,6 @@ let treeState = {
 	edges : [],
 	focusId : null,
 	isFirstRender : true,
-	shouldShowGrandchildren : true,
 	startId : null
 }
 
@@ -4511,6 +4510,8 @@ function getTreeRolePillText(role, genderValue, subtype) {
 		child : [`Child`],
 		grandchild : [`Grandchild`],
 		grandparent : [`Grandfather`, `Grandmother`, `Grandparent`],
+		greatGrandchild : [`Great-grandchild`],
+		greatGrandparent : [`Great-grandfather`, `Great-grandmother`, `Great-grandparent`],
 		parent : [`Father`, `Mother`, `Parent`],
 		partner : [`Partner`],
 		sibling : [`Sibling`]
@@ -4535,14 +4536,15 @@ function getTreeUnionBadgeText(variant) {
 	return [labelText, getPartnerYearsText(variant)].filter((part) => part != ``).join(` \u00b7 `)
 }
 
-// One card, the key is how the lines find it again because the same person can be on the tree twice
+// One card, the key is how the lines find it again because the same person can be on the tree twice, a partner is a smaller card, a wing, that is joined to the card of the person that the partner belongs to
 function buildTreeCardHtml(layout, personId, config) {
 	let person = persons[personId]
 	let key = `card${layout.cardCount}`
+	let classNames = [`treeCard`, config.isFocus ? `focus` : ``, config.isWing ? `wing` : ``, config.isSeparated ? `separated` : ``].filter((className) => className != ``).join(` `)
 
 	layout.cardCount += 1
 
-	let html = `<div class="treeCard${config.isFocus ? ` focus` : ``}" data-tree-key="${key}" data-person-id="${personId}" tabindex="0" onclick="clickTreeCard(${personId})" onkeydown="handleTreeCardKey(event, ${personId})"><span class="badge ${escapeHtml(getTreeGenderValue(personId))}"></span><span class="info">${config.badgeText ? `<span class="union">${escapeHtml(config.badgeText)}</span>` : ``}<span class="name">${buildNameHtml(getPreferredName(person), true)}</span><span class="lifespan">${escapeHtml(getTreeLifespanText(person))}</span><span class="rolePill${config.isFocus ? ` focus` : ``}">${escapeHtml(config.pillText)}</span>${config.isFocus ? `<span class="cue">Click again to open profile</span>` : ``}</span></div>`
+	let html = `<div class="${classNames}" data-tree-key="${key}" data-person-id="${personId}" tabindex="0" onclick="clickTreeCard(${personId})" onkeydown="handleTreeCardKey(event, ${personId})"><span class="badge ${escapeHtml(getTreeGenderValue(personId))}"></span><span class="info">${config.badgeText ? `<span class="union">${escapeHtml(config.badgeText)}</span>` : ``}<span class="name">${buildNameHtml(getPreferredName(person), true)}</span><span class="lifespan">${escapeHtml(getTreeLifespanText(person))}</span><span class="rolePill${config.isFocus ? ` focus` : ``}">${escapeHtml(config.pillText)}</span>${config.isFocus ? `<span class="cue">Click again to open profile</span>` : ``}</span></div>`
 
 	return {
 		html : html,
@@ -4550,188 +4552,247 @@ function buildTreeCardHtml(layout, personId, config) {
 	}
 }
 
-// The stand-in for the other parent of children whose other parent was never written down, it is only there to hang those children from
-function buildTreePlaceholderHtml(layout) {
-	let key = `card${layout.cardCount}`
+// The people of one direction level by level, parents then their parents for the ancestors, children then their children for the descendants, nobody is on it twice, a step parent is shown as a parent but their own parents are not shown because they are not the focus person's family by blood or by the link entered, every level is a list of entries
+function collectTreeLevels(startId, role, maxLevelCount) {
+	let levels = []
+	let visitedIds = new Set([startId])
+	let currentEntries = [{
+		personId : startId,
+		subtype : `unknown`
+	}]
 
-	layout.cardCount += 1
+	while(levels.length < maxLevelCount){
+		let nextEntries = []
+
+		for(let currentEntry of currentEntries){
+			if(role == `parents` && levels.length >= 1 && currentEntry.subtype == `step`){
+				continue
+			}
+
+			for(let linkedEntry of getTreeLinkedEntries(currentEntry.personId, role)){
+				if(visitedIds.has(linkedEntry.personId) || (role == `parents` && levels.length >= 1 && linkedEntry.subtype == `step`)){
+					continue
+				}
+
+				visitedIds.add(linkedEntry.personId)
+				nextEntries.push(linkedEntry)
+			}
+		}
+
+		if(nextEntries.length == 0){
+			break
+		}
+
+		levels.push(nextEntries)
+
+		currentEntries = nextEntries
+	}
+
+	return levels
+}
+
+// The window of 5 divisions that goes up and down the generations around the focus person, the focus person is in the middle when there are two generations on each side, with fewer descendants the focus person moves down so the ancestors fill the divisions above, with fewer ancestors the focus person moves up so the descendants fill the divisions below, a side with nobody keeps one empty division so the page says that nobody is documented there, a family of fewer than 5 generations uses fewer divisions
+function getTreeWindow(ancestorCount, descendantCount) {
+	let ancestorRows = 0
+	let descendantRows = 0
+
+	if(ancestorCount >= 2 && descendantCount >= 2){
+		ancestorRows = 2
+		descendantRows = 2
+	} else if(descendantCount <= 1 && ancestorCount >= 1){
+		ancestorRows = ancestorCount
+		descendantRows = descendantCount
+	} else if(ancestorCount <= 1 && descendantCount >= 1){
+		ancestorRows = ancestorCount
+		descendantRows = descendantCount
+	}
+
+	let hasEmptyAncestorDivision = ancestorRows == 0 && descendantRows > 0
+	let hasEmptyDescendantDivision = descendantRows == 0 && ancestorRows > 0
 
 	return {
-		html : `<div class="treeCard placeholder" data-tree-key="${key}"><span class="info"><span class="name">Other parent not recorded</span></span></div>`,
-		key : key
+		ancestorRows : ancestorRows,
+		descendantRows : descendantRows,
+		hasEmptyAncestorDivision : hasEmptyAncestorDivision,
+		hasEmptyDescendantDivision : hasEmptyDescendantDivision,
+		rowCount : ancestorRows + descendantRows + 1 + (hasEmptyAncestorDivision ? 1 : 0) + (hasEmptyDescendantDivision ? 1 : 0)
 	}
 }
 
-// The whole tree as html with the lines to draw, the tiers go down the page from the grandparents to the grandchildren, each tier is a row of cards and a card has its own relatives under it where it has some
+// The whole tree as html with the lines to draw, every card is in a cell that is one division high, a person with their partners is one couple of cards in one cell, the ancestors are built upwards from the focus person and the descendants downwards, so the cards of one generation are always in the same division
 function buildTreeLayout(focusId) {
 	let layout = {
 		cardCount : 0,
-		edges : [],
-		hasGrandchildren : false
+		edges : []
 	}
-	let addEdge = (fromKey, toKey, kind) => layout.edges.push({
+	let addEdge = (fromKey, toKey) => layout.edges.push({
 		fromKey : fromKey,
-		kind : kind,
+		kind : `parent`,
 		toKey : toKey
 	})
+	let ancestorLevels = collectTreeLevels(focusId, `parents`, 3)
+	let descendantLevels = collectTreeLevels(focusId, `children`, 3)
+	let treeWindow = getTreeWindow(ancestorLevels.length, descendantLevels.length)
+	let siblingEntries = sortTreeEntriesByYear(getTreeLinkedEntries(focusId, `siblings`), (entry) => getTreeBirthYear(entry.personId))
 
-	// Parents with the grandparents above each of them, the grandparents of a step parent are not shown because they are not the focus person's family by blood or by the link entered
-	let parentCards = []
-	let ancestorHtml = sortTreeParentEntries(getTreeLinkedEntries(focusId, `parents`)).map((parentEntry) => {
-		let parentGenderValue = getTreeGenderValue(parentEntry.personId)
-		let parentCard = buildTreeCardHtml(layout, parentEntry.personId, {
-			pillText : getTreeRolePillText(`parent`, parentGenderValue, parentEntry.subtype)
+	Object.assign(layout, treeWindow)
+
+	// Everybody who has a card of their own, a partner who has one is not drawn a second time as a wing
+	let mainIds = new Set([
+		focusId,
+		...siblingEntries.map((entry) => entry.personId),
+		...ancestorLevels.slice(0, treeWindow.ancestorRows).flat().map((entry) => entry.personId),
+		...descendantLevels.slice(0, treeWindow.descendantRows).flat().map((entry) => entry.personId)
+	])
+	let placedIds = new Set([focusId, ...siblingEntries.map((entry) => entry.personId)])
+	let usedWingIds = new Set()
+
+	// The partners of a person who get a wing beside them, the partners in the order they began and then the other parents of their children who were never entered as partners
+	let getWingEntries = (personId, childEntries) => {
+		let wingEntries = sortTreeEntriesByYear(getTreeLinkedEntries(personId, `partners`), (entry) => entry.variant?.date?.year ?? null).filter((entry) => !mainIds.has(entry.personId) && !usedWingIds.has(entry.personId))
+
+		for(let childEntry of childEntries){
+			for(let otherParentEntry of getTreeLinkedEntries(childEntry.personId, `parents`)){
+				if(otherParentEntry.personId != personId && !mainIds.has(otherParentEntry.personId) && !usedWingIds.has(otherParentEntry.personId) && !wingEntries.some((wingEntry) => wingEntry.personId === otherParentEntry.personId)){
+					wingEntries.push({
+						isCoParent : true,
+						personId : otherParentEntry.personId,
+						subtype : `unknown`,
+						variant : null
+					})
+				}
+			}
+		}
+
+		for(let wingEntry of wingEntries){
+			usedWingIds.add(wingEntry.personId)
+		}
+
+		return wingEntries
+	}
+
+	// A person and the wings of their partners as one couple in one cell
+	let buildUnit = (personId, config) => {
+		let personCard = buildTreeCardHtml(layout, personId, {
+			isFocus : config.isFocus === true,
+			pillText : config.pillText
 		})
-		let grandparentEntries = parentEntry.subtype == `step` ? [] : sortTreeParentEntries(getTreeLinkedEntries(parentEntry.personId, `parents`).filter((entry) => entry.subtype != `step`))
-		let grandparentHtml = grandparentEntries.map((grandparentEntry) => {
-			let grandparentCard = buildTreeCardHtml(layout, grandparentEntry.personId, {
-				pillText : getTreeRolePillText(`grandparent`, getTreeGenderValue(grandparentEntry.personId), grandparentEntry.subtype)
+		let wingKeys = {}
+		let wingHtml = getWingEntries(personId, config.childEntries ?? []).map((wingEntry) => {
+			let wingCard = buildTreeCardHtml(layout, wingEntry.personId, {
+				badgeText : getTreeUnionBadgeText(wingEntry.variant),
+				isSeparated : wingEntry.subtype == `separated`,
+				isWing : true,
+				pillText : wingEntry.isCoParent ? `Other parent` : getTreeRolePillText(`partner`, getTreeGenderValue(wingEntry.personId), wingEntry.subtype)
 			})
 
-			addEdge(grandparentCard.key, parentCard.key, `parent`)
+			wingKeys[wingEntry.personId] = wingCard.key
 
-			return grandparentCard.html
+			return wingCard.html
 		}).join(``)
-		let branchText = parentGenderValue == `male` ? `Paternal` : parentGenderValue == `female` ? `Maternal` : ``
 
-		parentCards.push({
-			key : parentCard.key,
-			personId : parentEntry.personId
+		return {
+			cellHtml : `<div class="treeCell"><div class="treeCouple">${personCard.html}${wingHtml}</div></div>`,
+			personKey : personCard.key,
+			wingKeys : wingKeys
+		}
+	}
+
+	// A person with their children under them, and their children's children, as far as the window goes, a child hangs from the wing of their other parent when that parent has one and from the person otherwise
+	let descendantRoles = [`child`, `grandchild`, `greatGrandchild`]
+	let buildDescendantNode = (personId, level, pillText, isFocus) => {
+		let childEntries = level < treeWindow.descendantRows ? sortTreeEntriesByYear(getTreeLinkedEntries(personId, `children`).filter((entry) => !placedIds.has(entry.personId)), (entry) => getTreeBirthYear(entry.personId)) : []
+
+		for(let childEntry of childEntries){
+			placedIds.add(childEntry.personId)
+		}
+
+		let unit = buildUnit(personId, {
+			childEntries : childEntries,
+			isFocus : isFocus,
+			pillText : pillText
 		})
+		let childNodes = childEntries.map((childEntry) => ({
+			childEntry : childEntry,
+			node : buildDescendantNode(childEntry.personId, level + 1, getTreeRolePillText(descendantRoles[level], getTreeGenderValue(childEntry.personId), childEntry.subtype), false)
+		}))
 
-		return `<div class="treeGroup">${grandparentHtml ? `<div class="treeBranch">${branchText ? `<span class="label">${branchText}</span>` : ``}<div class="treeRow">${grandparentHtml}</div></div>` : ``}${parentCard.html}</div>`
-	}).join(``)
+		for(let childNode of childNodes){
+			let otherParentId = getTreeLinkedEntries(childNode.childEntry.personId, `parents`).map((entry) => entry.personId).find((parentId) => unit.wingKeys[parentId])
 
-	// The focus person with the older siblings to the left and the younger ones to the right, a sibling with no birth year goes to the right
+			addEdge(otherParentId != null ? unit.wingKeys[otherParentId] : unit.personKey, childNode.node.personKey)
+		}
+
+		return {
+			html : `<div class="treeNode">${unit.cellHtml}${childNodes.length > 0 ? `<div class="treeRow">${childNodes.map((childNode) => childNode.node.html).join(``)}</div>` : ``}</div>`,
+			personKey : unit.personKey
+		}
+	}
+
+	// A person with their own parents above them, as far as the window goes, the grandparents say whose side they are on
+	let ancestorRoles = [`parent`, `grandparent`, `greatGrandparent`]
+	let buildAncestorGroup = (personId, level, subtype, sideText) => {
+		placedIds.add(personId)
+
+		let parentEntries = level < treeWindow.ancestorRows && subtype != `step` ? sortTreeParentEntries(getTreeLinkedEntries(personId, `parents`).filter((entry) => !placedIds.has(entry.personId) && entry.subtype != `step`)) : []
+		let genderValue = getTreeGenderValue(personId)
+		let rolePillText = getTreeRolePillText(ancestorRoles[level - 1], genderValue, subtype)
+		let unit = buildUnit(personId, {
+			pillText : level == 2 && sideText != `` ? `${sideText} ${rolePillText.toLowerCase()}` : rolePillText
+		})
+		let parentGroups = parentEntries.map((parentEntry) => buildAncestorGroup(parentEntry.personId, level + 1, parentEntry.subtype, level == 1 ? (genderValue == `male` ? `Paternal` : genderValue == `female` ? `Maternal` : ``) : sideText))
+
+		for(let parentGroup of parentGroups){
+			addEdge(parentGroup.personKey, unit.personKey)
+		}
+
+		return {
+			html : `<div class="treeGroup">${parentGroups.length > 0 ? `<div class="treeRow">${parentGroups.map((parentGroup) => parentGroup.html).join(``)}</div>` : ``}${unit.cellHtml}</div>`,
+			personKey : unit.personKey
+		}
+	}
+
+	let rootGroups = treeWindow.ancestorRows >= 1 ? sortTreeParentEntries(getTreeLinkedEntries(focusId, `parents`)).map((parentEntry) => buildAncestorGroup(parentEntry.personId, 1, parentEntry.subtype, ``)) : []
+
+	// The focus person with the older siblings to the left and the younger ones to the right, a sibling with no birth year goes to the right, the descendants of the focus person hang under the focus person
 	let focusYear = getTreeBirthYear(focusId)
-	let siblingEntries = sortTreeEntriesByYear(getTreeLinkedEntries(focusId, `siblings`), (entry) => getTreeBirthYear(entry.personId))
 	let isOlderSibling = (entry) => getTreeBirthYear(entry.personId) != null && (focusYear == null || getTreeBirthYear(entry.personId) <= focusYear)
-	let focusCard = buildTreeCardHtml(layout, focusId, {
-		isFocus : true,
-		pillText : `Focus`
-	})
-	let buildSiblingCard = (siblingEntry) => ({
-		...buildTreeCardHtml(layout, siblingEntry.personId, {
+	let buildSiblingUnit = (siblingEntry) => ({
+		...buildUnit(siblingEntry.personId, {
 			pillText : getTreeRolePillText(`sibling`, getTreeGenderValue(siblingEntry.personId), siblingEntry.subtype)
 		}),
 		personId : siblingEntry.personId
 	})
-	let olderSiblingCards = siblingEntries.filter(isOlderSibling).map(buildSiblingCard)
-	let youngerSiblingCards = siblingEntries.filter((entry) => !isOlderSibling(entry)).map(buildSiblingCard)
-	let focusRowCards = [...olderSiblingCards, {
-		...focusCard,
-		personId : focusId
-	}, ...youngerSiblingCards]
+	let olderSiblingUnits = siblingEntries.filter(isOlderSibling).map(buildSiblingUnit)
+	let focusNode = buildDescendantNode(focusId, 0, `Focus`, true)
+	let youngerSiblingUnits = siblingEntries.filter((entry) => !isOlderSibling(entry)).map(buildSiblingUnit)
+	let rootGroupIds = sortTreeParentEntries(getTreeLinkedEntries(focusId, `parents`)).map((entry) => entry.personId)
+	let rowUnits = [...olderSiblingUnits, {
+		personId : focusId,
+		personKey : focusNode.personKey
+	}, ...youngerSiblingUnits]
 
-	for(let rowCard of focusRowCards){
-		let parentIds = getTreeLinkedEntries(rowCard.personId, `parents`).map((entry) => entry.personId)
+	for(let rowUnit of rowUnits){
+		let parentIds = getTreeLinkedEntries(rowUnit.personId, `parents`).map((entry) => entry.personId)
 
-		for(let parentCard of parentCards.filter((card) => parentIds.includes(card.personId))){
-			addEdge(parentCard.key, rowCard.key, `parent`)
-		}
-	}
-
-	let focusRowHtml = focusRowCards.map((rowCard) => rowCard.html).join(``)
-
-	// Children with their own children under them, the grandchildren are left out when they are switched off, but whether there are any is still worked out so the switch can be shown
-	let buildChildNodeHtml = (childEntry, parentKey) => {
-		let childCard = buildTreeCardHtml(layout, childEntry.personId, {
-			pillText : getTreeRolePillText(`child`, getTreeGenderValue(childEntry.personId), childEntry.subtype)
+		rootGroups.forEach((rootGroup, index) => {
+			if(parentIds.includes(rootGroupIds[index])){
+				addEdge(rootGroup.personKey, rowUnit.personKey)
+			}
 		})
-		let grandchildEntries = sortTreeEntriesByYear(getTreeLinkedEntries(childEntry.personId, `children`), (entry) => getTreeBirthYear(entry.personId))
-		let grandchildHtml = ``
-
-		addEdge(parentKey, childCard.key, `parent`)
-
-		if(grandchildEntries.length > 0){
-			layout.hasGrandchildren = true
-		}
-
-		if(treeState.shouldShowGrandchildren){
-			grandchildHtml = grandchildEntries.map((grandchildEntry) => {
-				let grandchildCard = buildTreeCardHtml(layout, grandchildEntry.personId, {
-					pillText : getTreeRolePillText(`grandchild`, getTreeGenderValue(grandchildEntry.personId), grandchildEntry.subtype)
-				})
-
-				addEdge(childCard.key, grandchildCard.key, `parent`)
-
-				return grandchildCard.html
-			}).join(``)
-		}
-
-		return `<div class="treeNode">${childCard.html}${grandchildHtml ? `<div class="treeRow">${grandchildHtml}</div>` : ``}</div>`
-	}
-
-	// Partners in the order they began, each with the children they share with the focus person under them, a parent of the children who was never entered as a partner gets a card too, and children whose other parent is not known hang from a stand-in
-	let groups = sortTreeEntriesByYear(getTreeLinkedEntries(focusId, `partners`), (entry) => entry.variant?.date?.year ?? null).map((partnerEntry) => ({
-		childEntries : [],
-		isCoParent : false,
-		partnerEntry : partnerEntry,
-		partnerId : partnerEntry.personId
-	}))
-	let unknownGroup = null
-
-	for(let childEntry of sortTreeEntriesByYear(getTreeLinkedEntries(focusId, `children`), (entry) => getTreeBirthYear(entry.personId))){
-		let otherParentIds = getTreeLinkedEntries(childEntry.personId, `parents`).map((entry) => entry.personId).filter((parentId) => parentId !== focusId)
-		let group = groups.find((candidateGroup) => otherParentIds.includes(candidateGroup.partnerId))
-
-		if(!group && otherParentIds.length > 0){
-			group = {
-				childEntries : [],
-				isCoParent : true,
-				partnerEntry : null,
-				partnerId : otherParentIds[0]
-			}
-
-			groups.push(group)
-		}
-
-		if(!group){
-			unknownGroup ??= {
-				childEntries : [],
-				isCoParent : false,
-				partnerEntry : null,
-				partnerId : null
-			}
-			group = unknownGroup
-		}
-
-		group.childEntries.push(childEntry)
-	}
-
-	if(unknownGroup){
-		groups.push(unknownGroup)
-	}
-
-	let descendantHtml = ``
-
-	if(groups.length == 1 && groups[0].partnerId == null){
-		descendantHtml = groups[0].childEntries.map((childEntry) => buildChildNodeHtml(childEntry, focusCard.key)).join(``)
-	} else {
-		descendantHtml = groups.map((group) => {
-			let partnerCard = group.partnerId == null ? buildTreePlaceholderHtml(layout) : buildTreeCardHtml(layout, group.partnerId, {
-				badgeText : getTreeUnionBadgeText(group.partnerEntry?.variant),
-				pillText : group.isCoParent ? `Other parent` : getTreeRolePillText(`partner`, getTreeGenderValue(group.partnerId), group.partnerEntry.subtype)
-			})
-			let isDashed = group.partnerId == null || group.isCoParent || group.partnerEntry?.subtype == `separated`
-			let childHtml = group.childEntries.map((childEntry) => buildChildNodeHtml(childEntry, partnerCard.key)).join(``)
-
-			addEdge(focusCard.key, partnerCard.key, isDashed ? `union dashed` : `union`)
-
-			return `<div class="treeNode">${partnerCard.html}${childHtml ? `<div class="treeRow">${childHtml}</div>` : ``}</div>`
-		}).join(``)
 	}
 
 	layout.html = [
-		ancestorHtml ? `<div class="treeRow ancestors">${ancestorHtml}</div>` : ``,
-		`<div class="treeRow focusRow">${focusRowHtml}</div>`,
-		descendantHtml ? `<div class="treeRow descendants">${descendantHtml}</div>` : ``
+		layout.hasEmptyAncestorDivision ? `<div class="treeEmptyDivision">No ancestors documented</div>` : ``,
+		rootGroups.length > 0 ? `<div class="treeRow ancestors">${rootGroups.map((rootGroup) => rootGroup.html).join(``)}</div>` : ``,
+		`<div class="treeRow focusRow">${olderSiblingUnits.map((unit) => unit.cellHtml).join(``)}${focusNode.html}${youngerSiblingUnits.map((unit) => unit.cellHtml).join(``)}</div>`,
+		layout.hasEmptyDescendantDivision ? `<div class="treeEmptyDivision">No descendants documented</div>` : ``
 	].join(``)
 
 	return layout
 }
 
-// Where a card is inside the canvas, read from the offsets and not from the screen so the opening animation of the dialog, which scales it, cannot put the lines in the wrong place
+// Where an element is inside the canvas, read from the offsets and not from the screen so the opening animation of the dialog, which scales it, cannot put the lines in the wrong place
 function getTreeCardBox(cardElement, canvasElement) {
 	let box = {
 		height : cardElement.offsetHeight,
@@ -4750,7 +4811,7 @@ function getTreeCardBox(cardElement, canvasElement) {
 	return box
 }
 
-// The lines are stems that go down from the bottom of the card above, turn at the middle of the gap, and go down into the top of the card below, every line between the same two tiers turns at the same height so they join into one bar, and the corners are rounded
+// The lines are stems that go down from the bottom of a card, turn on the edge between the two divisions, and go down into the top of the card below, so every line between the same two divisions turns at the same height and joins into one bar, a line from a wing starts at the wing, and the corners are rounded
 function drawTreeLines() {
 	let canvasElement = document.getElementById(`treeCanvas`)
 	let linesElement = document.getElementById(`treeLines`)
@@ -4762,7 +4823,10 @@ function drawTreeLines() {
 	let boxes = {}
 
 	for(let cardElement of canvasElement.querySelectorAll(`.treeCard[data-tree-key]`)){
-		boxes[cardElement.dataset.treeKey] = getTreeCardBox(cardElement, canvasElement)
+		boxes[cardElement.dataset.treeKey] = {
+			card : getTreeCardBox(cardElement, canvasElement),
+			cell : getTreeCardBox(cardElement.closest(`.treeCell`), canvasElement)
+		}
 	}
 
 	linesElement.setAttribute(`width`, canvasElement.offsetWidth)
@@ -4776,13 +4840,13 @@ function drawTreeLines() {
 			return ``
 		}
 
-		let startX = fromBox.left + fromBox.width / 2
-		let startY = fromBox.top + fromBox.height
-		let endX = toBox.left + toBox.width / 2
-		let endY = toBox.top
-		let middleY = startY + (endY - startY) / 2
+		let startX = fromBox.card.left + fromBox.card.width / 2
+		let startY = fromBox.card.top + fromBox.card.height
+		let endX = toBox.card.left + toBox.card.width / 2
+		let endY = toBox.card.top
+		let middleY = toBox.cell.top
 		let direction = endX > startX ? 1 : -1
-		let radius = Math.max(Math.min(10, Math.abs(endX - startX) / 2, (endY - startY) / 4), 0)
+		let radius = Math.max(Math.min(10, Math.abs(endX - startX) / 2, (middleY - startY) / 2, (endY - middleY) / 2), 0)
 		let pathText = startX == endX ? `M ${startX} ${startY} V ${endY}` : `M ${startX} ${startY} V ${middleY - radius} Q ${startX} ${middleY} ${startX + direction * radius} ${middleY} H ${endX - direction * radius} Q ${endX} ${middleY} ${endX} ${middleY + radius} V ${endY}`
 
 		return `<path class="${edge.kind}" d="${pathText}"></path>`
@@ -4804,7 +4868,7 @@ function scrollTreeToFocus() {
 	viewportElement.scrollTo({
 		behavior : treeState.isFirstRender ? `auto` : `smooth`,
 		left : Math.max(box.left + box.width / 2 - viewportElement.clientWidth / 2, 0),
-		top : Math.max(box.top + box.height / 2 - viewportElement.clientHeight * .4, 0)
+		top : Math.max(box.top + box.height / 2 - viewportElement.clientHeight / 2, 0)
 	})
 
 	treeState.isFirstRender = false
@@ -4836,6 +4900,16 @@ function updateTreeScrollHint() {
 	hintElement.textContent = `Scroll for more ${arrowTexts.join(` `)}`
 }
 
+// Five divisions share the height of the view evenly, a division is never lower than a card with its spacing, a view that is too low for that scrolls, and the height is in a variable that every cell uses
+function updateTreeDivisionHeight() {
+	let viewportElement = document.getElementById(`treeViewport`)
+	let canvasElement = document.getElementById(`treeCanvas`)
+	let emPixels = parseFloat(getComputedStyle(canvasElement).fontSize)
+	let divisionHeightPixels = Math.max(Math.floor((viewportElement.clientHeight - emPixels * 2) / 5), Math.ceil(emPixels * 9.5))
+
+	canvasElement.style.setProperty(`--divisionHeight`, `${divisionHeightPixels}px`)
+}
+
 function renderTree(shouldScroll = true) {
 	let canvasElement = document.getElementById(`treeCanvas`)
 	let focusPerson = persons[treeState.focusId]
@@ -4846,18 +4920,16 @@ function renderTree(shouldScroll = true) {
 	if(!focusPerson){
 		treeState.edges = []
 		canvasElement.innerHTML = `<div class="treeEmpty">No profile is open. Open a person from the Directory or the search, then open the tree again.</div>`
-		document.getElementById(`treeGrandchildrenToggle`).hidden = true
 		updateTreeScrollHint()
 
 		return
 	}
 
+	updateTreeDivisionHeight()
+
 	let layout = buildTreeLayout(treeState.focusId)
-	let toggleElement = document.getElementById(`treeGrandchildrenToggle`)
 
 	treeState.edges = layout.edges
-	toggleElement.hidden = !layout.hasGrandchildren
-	toggleElement.classList.toggle(`selected`, treeState.shouldShowGrandchildren)
 	canvasElement.innerHTML = `<svg class="treeLines" id="treeLines"></svg>${layout.html}`
 
 	drawTreeLines()
@@ -4891,12 +4963,6 @@ function resetTreeFocus() {
 	renderTree()
 }
 
-function toggleTreeGrandchildren() {
-	treeState.shouldShowGrandchildren = !treeState.shouldShowGrandchildren
-
-	renderTree(false)
-}
-
 // The first click on a card centres the tree on that person, a click on the card that is already in the middle closes the tree and opens the profile, which goes into the back history like any other person that is opened
 function clickTreeCard(personId) {
 	personId = Number(personId)
@@ -4920,13 +4986,17 @@ function handleTreeCardKey(event, personId) {
 	}
 }
 
-// The lines are drawn again whenever the canvas changes size, which is when the window is resized or the tiers are rebuilt
-new ResizeObserver(() => {
+// The divisions follow the height of the view and the lines are drawn again whenever the view or the canvas changes size, which is when the window is resized or the tiers are rebuilt
+let treeResizeObserver = new ResizeObserver(() => {
 	if(document.getElementById(`treeDialog`).open){
+		updateTreeDivisionHeight()
 		drawTreeLines()
 		updateTreeScrollHint()
 	}
-}).observe(document.getElementById(`treeCanvas`))
+})
+
+treeResizeObserver.observe(document.getElementById(`treeCanvas`))
+treeResizeObserver.observe(document.getElementById(`treeViewport`))
 
 // Every file has been read now, so the extensions that wrap functions of other files are put on, and then the app starts
 installNameCueWrappers()
