@@ -90,7 +90,6 @@
 				<div class="title" id="printTitle"></div>
 				<div class="printOptions">
 					<label class="checkbox"><input id="printBiography" type="checkbox">Include Biography / General Note</label>
-					<label class="checkbox"><input id="printTags" type="checkbox">Include Tags</label>
 					<label class="checkbox"><input id="printCauseOfDeath" type="checkbox">Include Cause of Death</label>
 					<label class="checkbox"><input id="printContacts" type="checkbox">Include Contact Information</label>
 					<label class="checkbox"><input id="printRelations" type="checkbox">Include Relations</label>
@@ -159,12 +158,6 @@
 		<dialog id="personDetailsDialog">
 			<form onsubmit="savePersonDetails(event)" novalidate>
 				<div class="title" id="personDetailsTitle"></div>
-				<div class="heading">Tags</div>
-				<div class="tagEditor">
-					<div class="tagPills" id="personTagPills"></div>
-					<input id="personTagInput" type="text" placeholder="Add a tag, press Enter or comma" autocomplete="off" autocapitalize="off" spellcheck="false" onfocus="showPersonTagSuggestions()" onblur="hidePersonTagSuggestions()" oninput="handlePersonTagInput()" onkeydown="handlePersonTagKey(event)">
-					<div class="tagSuggestions" id="personTagSuggestions" onmousedown="event.preventDefault()"></div>
-				</div>
 				<div class="noteEditor">
 					<textarea id="personNote" placeholder="Note (optional), type @ to mention a person or paste a link" rows="4" autocomplete="off"></textarea>
 					<div class="mentionSuggestions" id="personMentionSuggestions" hidden></div>
@@ -269,7 +262,7 @@
 				<div class="sourceIsland">
 					<div class="heading">Sources<span id="relationsSourceCaption"></span></div>
 					<textarea id="relationsNote" placeholder="Add a source, link or @person" rows="2" autocomplete="off"></textarea>
-					<!-- the code of this dialog still sets properties of this element, so it has to exist, it is never shown and is always empty, see tags.css -->
+					<!-- the code of this dialog still sets properties of this element, so it has to exist, it is never shown and is always empty -->
 					<div class="linkInputs" id="relationsLinks"></div>
 				</div>
 			</form>
@@ -470,7 +463,7 @@
 			</div>
 		</dialog>
 	</body>
-	<!-- the four scripts are read in this order, scripts.js first, because it holds the core, the tags, the sources, the print dossier, the contacts, the cause of death and the names, and the files after it wrap functions of it and of each other, timeline.js has the functions only, Leaflet is read just before places.js, which holds the map, and relations.js is read last, because its last lines put on the extensions that wrap functions of every file and then start the app -->
+	<!-- the four scripts are read in this order, scripts.js first, because it holds the core, the notes, the sources, the print dossier, the contacts, the cause of death and the names, and the files after it wrap functions of it and of each other, timeline.js has the functions only, Leaflet is read just before places.js, which holds the map, and relations.js is read last, because its last lines put on the extensions that wrap functions of every file and then start the app -->
 	<script type="text/javascript"src="scripts.js"></script>
 	<script type="text/javascript"src="timeline.js"></script>
 	<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"crossorigin=""></script>

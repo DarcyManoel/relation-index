@@ -2340,43 +2340,6 @@ a.sourceLink{
 	margin-left: .4em;
 	white-space: nowrap;
 }
-.tagPill{
-	--tagBackground: hsl(var(--tagHue) 75% 90%);
-	--tagBorder: hsl(var(--tagHue) 45% 72%);
-	--tagText: hsl(var(--tagHue) 45% 18%);
-	background: var(--tagBackground, rgb(var(--controlRgb) / .3));
-	border: .08em solid var(--tagBorder, rgba(150, 150, 150, .5));
-	border-radius: 1em;
-	color: var(--tagText, var(--text333));
-	display: inline-flex;
-	font-size: .8em;
-	gap: .35em;
-	line-height: 1.5;
-	padding: 0 .7em;
-	transition: box-shadow .15s, filter .15s, opacity .15s;
-	white-space: nowrap;
-	&.clickable{
-		cursor: pointer;
-		user-select: none;
-		&:hover{
-			filter: brightness(.96) saturate(1.25);
-		}
-	}
-	&.selected{
-		box-shadow: 0 0 0 .14em var(--tagBorder);
-	}
-	>.count{
-		opacity: .65;
-	}
-	>.remove{
-		cursor: pointer;
-		opacity: .55;
-		user-select: none;
-		&:hover{
-			opacity: 1;
-		}
-	}
-}
 body #profile #header{
 	height: auto;
 	min-height: 10.7em;
@@ -2411,11 +2374,6 @@ body #profile #header{
 			display: flex;
 			gap: .5em;
 			justify-content: space-between;
-			>.tags{
-				display: flex;
-				flex-wrap: wrap;
-				gap: .35em;
-			}
 			>.aboutEdit{
 				border-radius: .25em;
 				color: var(--textMuted);
@@ -2484,52 +2442,6 @@ body #profile #header{
 	&:hover>#headerAbout>.top>.aboutEdit,
 	>#headerAbout>.top>.aboutEdit:focus-visible{
 		opacity: 1;
-	}
-}
-body #toolbar #results>.result.hasTags{
-	align-items: center;
-	column-gap: .5em;
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto;
-	>.text,
-	>.kind{
-		grid-column: 1;
-	}
-	>.tags{
-		display: flex;
-		gap: .25em;
-		grid-column: 2;
-		grid-row: 1 / span 2;
-		justify-content: flex-end;
-		max-width: 14em;
-		overflow: hidden;
-	}
-}
-body #directory>.tagBar{
-	display: flex;
-	flex-wrap: wrap;
-	gap: .35em;
-	margin: -.5em 0 1em;
-	&.filtering>.tagPill:not(.selected){
-		opacity: .55;
-		&:hover{
-			opacity: 1;
-		}
-	}
-	>.clearTag{
-		background: rgb(var(--controlRgb) / .3);
-		border-radius: 1em;
-		color: var(--textMuted);
-		cursor: pointer;
-		font-size: .8em;
-		line-height: 1.5;
-		padding: 0 .7em;
-		user-select: none;
-		white-space: nowrap;
-		&:hover{
-			background: rgb(var(--controlRgb) / .5);
-			color: var(--text);
-		}
 	}
 }
 body dialog form>.sourceIsland>#nameLinks,
@@ -2616,51 +2528,6 @@ body dialog form>.sourceIsland textarea{
 body dialog#personDetailsDialog{
 	width: min(26em, calc(100vw - 2em));
 	form{
-		>.tagEditor{
-			display: flex;
-			flex-direction: column;
-			gap: .5em;
-			>.tagPills{
-				display: flex;
-				flex-wrap: wrap;
-				gap: .35em;
-				&:empty{
-					display: none;
-				}
-				>.tagPill{
-					font-size: .9em;
-				}
-			}
-			>.tagSuggestions{
-				display: flex;
-				flex-direction: column;
-				gap: .15em;
-				max-height: 10em;
-				overflow-y: auto;
-				overscroll-behavior: contain;
-				&:empty{
-					display: none;
-				}
-				>.suggestion{
-					align-items: center;
-					border-radius: .5em;
-					cursor: pointer;
-					display: flex;
-					gap: .5em;
-					justify-content: space-between;
-					padding: .2em .5em;
-					&:hover,
-					&.selected{
-						background: rgb(var(--controlRgb) / .3);
-					}
-					>.count,
-					>.createText{
-						color: var(--textMuted);
-						font-size: .8em;
-					}
-				}
-			}
-		}
 		>.noteEditor{
 			position: relative;
 			>textarea{
@@ -3002,7 +2869,6 @@ body #directory:not([hidden]){
 	flex-direction: column;
 	min-height: 0;
 	>.header,
-	>.tagBar,
 	>.constellation,
 	>.empty{
 		flex: none;
@@ -3770,9 +3636,6 @@ body dialog#printDialog{
 		font-size: 10.5pt;
 		line-height: 1.4;
 		print-color-adjust: exact;
-		.tagPill{
-			font-size: .85em;
-		}
 		.reference{
 			color: var(--text666);
 			font-size: .7em;
@@ -3839,11 +3702,6 @@ body dialog#printDialog{
 					>.age{
 						color: var(--text777);
 					}
-				}
-				>.tags{
-					display: flex;
-					flex-wrap: wrap;
-					gap: 1.5mm;
 				}
 				>.causeOfDeath{
 					color: var(--text555);
@@ -4780,11 +4638,6 @@ body dialog#treeDialog{
 		dialog{
 			outline: 1px solid var(--hairline);
 			outline-offset: -1px;
-		}
-		.tagPill{
-			--tagBackground: hsl(var(--tagHue) 38% 24%);
-			--tagBorder: hsl(var(--tagHue) 32% 40%);
-			--tagText: hsl(var(--tagHue) 65% 88%);
 		}
 		.leaflet-container{
 			background: #111317;

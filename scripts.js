@@ -910,7 +910,7 @@ function buildDirectoryPersonHtml(entry) {
 	return `<div class="person" data-person-id="${entry.personId}" onclick="viewPerson(${entry.personId})"><span class="badge ${escapeHtml(genderValue)}"></span><span class="info"><span class="name">${buildNameHtml(getPreferredName(entry.person), true)}</span><span class="lifespan">${escapeHtml(getDirectoryLifespanText(entry.person))}</span></span><span class="missing">${tagsHtml}</span></div>`
 }
 
-// A cross-reference under the birth name of a person, the given name, the nickname, the birth name and where the person is listed, such as Jane (née Brown) → see Smith, it is muted, it has no badge or tags, and clicking it opens the same page
+// A cross-reference under the birth name of a person, the given name, the nickname, the birth name and where the person is listed, such as Jane (née Brown) → see Smith, it is muted, it has no badge or labels, and clicking it opens the same page
 function buildDirectoryReferenceHtml(entry) {
 	let name = getPreferredName(entry.person)
 	let givenText = [name.firstName, name.nickname ? `'${name.nickname}'` : null].filter((part) => part).join(` `)
@@ -3147,217 +3147,14 @@ function startApp() {
 	document.getElementById(`search`).addEventListener(`blur`, closeSearch)
 }
 
-// Tags, a general note and links on a person, this part comes before the parts that wrap it, because the first drawing of the remembered person already needs the tags, the person is { tags : [`Veteran`], note : `...`, links : [`https://...`] }, none of the three is there when it is empty, the tint of every tag is remembered in tagPalette, so one tag looks the same on every person and in every place it is shown
+// A general note on a person, the note holds its links as sources, this part comes before the parts that wrap it, because the first drawing of the remembered person already needs it, the person is { note : `...` }, it is not there when it is empty
 
-// How long a tag may be, longer text is cut off
-let maxTagLength = 40
-let tagPaletteStorageKey = `tagPalette`
-
-// The palette is { tagKey : { label, hue } }, the key is the tag in lower case so Veteran and veteran are one tag, the label is the way the tag was first written and is the way every person shows it, and the hue is the only thing that is random, the background, the border and the dark text are all worked out from it, so every tint is soft and readable, the palette is saved in the browser and goes along in the export file
-let tagPalette = loadTagPalette()
-
-// The tag key that the directory is filtered on, null shows everybody, and the key that the next opening of the directory starts with, which is only set by a tag pill on a profile, so the toolbar button always opens the whole directory
-let activeDirectoryTagKey = null
-let pendingDirectoryTagKey = null
-
-// The person that the edit dialog is about, the tags that are in it right now, and the autocomplete list that is shown under the tag box with the row the arrow keys are on, minus one while none is
+// The person that the edit dialog is about
 let personDetailsPersonId = null
-let personDetailsDraftTags = []
-let personDetailsSuggestionLabels = []
-let personDetailsSuggestionIndex = -1
 
-// A tag is typed as #Veteran or Veteran, the hashtag, commas and extra spaces are not part of it
-function cleanTagText(text) {
-	return `${text ?? ``}`
-		.replace(/^[#\s]+/, ``)
-		.replace(/[,\u0000-\u001f]/g, ` `)
-		.replace(/\s+/g, ` `)
-		.trim()
-		.slice(0, maxTagLength)
-		.trim()
-}
-
-function normalizeTagKey(text) {
-	return cleanTagText(text).toLowerCase()
-}
-
-// The palette is made of plain objects, so a tag called constructor or __proto__ must not find or set anything on the object itself, every read and write goes through these two
-function getTagPaletteEntry(tagKey) {
-	return Object.hasOwn(tagPalette, tagKey) ? Object.getOwnPropertyDescriptor(tagPalette, tagKey).value : null
-}
-
-function setTagPaletteEntry(tagKey, tagEntry) {
-	Object.defineProperty(tagPalette, tagKey, {
-		value : tagEntry,
-		enumerable : true,
-		writable : true,
-		configurable : true
-	})
-}
-
-// Anything that is read from the browser or from a file is made safe first, an entry with no usable hue is dropped, so the tag gets a new one the next time it is used, and a label that is not the key written another way is replaced by the key as it was written
-function sanitizeTagPalette(rawPalette) {
-	let cleanedPalette = {}
-
-	if(!isPlainObject(rawPalette)){
-		return cleanedPalette
-	}
-
-	for(let [rawKey, rawEntry] of Object.entries(rawPalette)){
-		let tagKey = normalizeTagKey(rawKey)
-		let hue = Number(rawEntry?.hue)
-
-		if(tagKey == `` || rawEntry?.hue === null || !Number.isFinite(hue)){
-			continue
-		}
-
-		let labelText = typeof rawEntry.label == `string` && normalizeTagKey(rawEntry.label) == tagKey ? cleanTagText(rawEntry.label) : cleanTagText(rawKey)
-
-		Object.defineProperty(cleanedPalette, tagKey, {
-			value : {
-				label : labelText,
-				hue : ((Math.round(hue) % 360) + 360) % 360
-			},
-			enumerable : true,
-			writable : true,
-			configurable : true
-		})
-	}
-
-	return cleanedPalette
-}
-
-function loadTagPalette() {
-	try {
-		return sanitizeTagPalette(JSON.parse(localStorage.getItem(tagPaletteStorageKey)))
-	} catch {
-		return {}
-	}
-}
-
-// A full browser must not stop a tag from being used, the tint is then only kept until the page is closed
-function saveTagPalette() {
-	try {
-		localStorage.setItem(tagPaletteStorageKey, JSON.stringify(tagPalette))
-	} catch {
-		// nothing to do, the palette is still in memory
-	}
-}
-
-// A new tag gets a random hue, but of a few random tries the one that is furthest from the hues already used is taken, so two tags that are made after each other do not end up looking alike
-function pickNewTagHue() {
-	let usedHues = Object.values(tagPalette).map((tagEntry) => tagEntry.hue)
-	let bestHue = Math.floor(Math.random() * 360)
-	let bestDistance = -1
-
-	for(let attempt = 0; attempt < 16; attempt++){
-		let candidateHue = Math.floor(Math.random() * 360)
-		let nearestDistance = usedHues.length == 0 ? 360 : Math.min(...usedHues.map((usedHue) => Math.min(Math.abs(usedHue - candidateHue), 360 - Math.abs(usedHue - candidateHue))))
-
-		if(nearestDistance > bestDistance){
-			bestDistance = nearestDistance
-			bestHue = candidateHue
-		}
-	}
-
-	return bestHue
-}
-
-// Answers the palette entry of a tag and makes it first when the tag has none, which is the moment a brand-new tag gets its tint, a tag with nothing in it has no entry
-function resolveTagEntry(tagText) {
-	let cleanedText = cleanTagText(tagText)
-
-	if(cleanedText == ``){
-		return null
-	}
-
-	let tagKey = cleanedText.toLowerCase()
-
-	if(!getTagPaletteEntry(tagKey)){
-		setTagPaletteEntry(tagKey, {
-			label : cleanedText,
-			hue : pickNewTagHue()
-		})
-
-		saveTagPalette()
-	}
-
-	return getTagPaletteEntry(tagKey)
-}
-
-// The tint of a tag is only its hue, the stylesheet makes the soft background, the deeper border and the text of the same hue from it, one way for the light theme and another for the dark theme, so the text stays readable on every hue in both
-function buildTagStyleAttribute(tagEntry) {
-	return `style="--tagHue: ${tagEntry.hue}"`
-}
-
-// One pill, options are prefix (the hashtag of search results), clickHandler (the text of an onclick that can read this.dataset.tagKey), extraHtml (a count or a remove cross) and isSelected
-function buildTagPillHtml(tagText, options = {}) {
-	let tagEntry = resolveTagEntry(tagText)
-
-	if(!tagEntry){
-		return ``
-	}
-
-	let tagKey = normalizeTagKey(tagEntry.label)
-	let clickAttribute = options.clickHandler ? ` onclick="${options.clickHandler}"` : ``
-
-	return `<span class="tagPill${options.clickHandler ? ` clickable` : ``}${options.isSelected ? ` selected` : ``}" data-tag-key="${escapeHtml(tagKey)}" ${buildTagStyleAttribute(tagEntry)}${clickAttribute}>${options.prefix ?? ``}${escapeHtml(tagEntry.label)}${options.extraHtml ?? ``}</span>`
-}
-
-function personHasTag(person, tagKey) {
-	return (person.tags ?? []).some((tagText) => normalizeTagKey(tagText) == tagKey)
-}
-
-// Every tag that is on at least one person with the number of people that have it, in alphabetical order, this is what the directory bar and the autocomplete list are made from
-function getTagUsage() {
-	let usage = new Map()
-
-	for(let person of Object.values(persons)){
-		for(let tagText of person.tags ?? []){
-			let tagEntry = resolveTagEntry(tagText)
-
-			if(!tagEntry){
-				continue
-			}
-
-			let tagKey = normalizeTagKey(tagEntry.label)
-
-			if(!usage.has(tagKey)){
-				usage.set(tagKey, {
-					tagKey : tagKey,
-					label : tagEntry.label,
-					count : 0
-				})
-			}
-
-			usage.get(tagKey).count += 1
-		}
-	}
-
-	return [...usage.values()].sort((firstUsage, secondUsage) => firstUsage.label.localeCompare(secondUsage.label))
-}
-
-// Makes the three new fields of a person safe, tags are cleaned, shown with the label of the palette so Veteran and veteran become one tag, and never listed twice, the note is trimmed, the links are a list of texts that are not empty, and a field with nothing in it is not kept, so a person who has none of them is saved exactly as before
-function sanitizeTags(person) {
-	let cleanedTags = []
-	let seenKeys = new Set()
-
-	for(let tagText of Array.isArray(person.tags) ? person.tags : []){
-		let tagEntry = typeof tagText == `string` ? resolveTagEntry(tagText) : null
-
-		if(!tagEntry || seenKeys.has(normalizeTagKey(tagEntry.label))){
-			continue
-		}
-
-		seenKeys.add(normalizeTagKey(tagEntry.label))
-		cleanedTags.push(tagEntry.label)
-	}
-
-	if(cleanedTags.length > 0){
-		person.tags = cleanedTags
-	} else {
-		delete person.tags
-	}
+// Makes the note of a person safe, the note is trimmed and a note with nothing in it is not kept, the links of an older version are moved into the note as sources, and the tags that an older backup may still have are dropped, tags are no longer a feature, so they are ignored and never break an import
+function sanitizePersonExtras(person) {
+	delete person.tags
 
 	migrateLegacyLinksToSources(person)
 
@@ -3433,30 +3230,11 @@ function moveLegacyLinksInNode(node) {
 	Object.values(node).forEach(moveLegacyLinksInNode)
 }
 
-// The tints of a file are taken over before its people are cleaned, so a tag that the file has a tint for keeps it, and a tag that it has none for gets a random one when the people are cleaned
-function mergeImportedTagPalette(rawPalette) {
-	for(let [tagKey, tagEntry] of Object.entries(sanitizeTagPalette(rawPalette))){
-		setTagPaletteEntry(tagKey, tagEntry)
-	}
-
-	saveTagPalette()
-}
-
-// The export file gets the palette next to the people, an older file has none, and the import below copes with that
-let originalBuildExportData = buildExportData
-
-buildExportData = () => ({
-	...originalBuildExportData(),
-	tagPalette : tagPalette
-})
-
-// An import takes the tints first and then cleans the tags of every person
+// An import cleans every person first, a tag list or a palette of tints in an older backup is ignored
 let originalApplyImport = applyImport
 
 applyImport = (data) => {
-	mergeImportedTagPalette(data.tagPalette)
-
-	Object.values(data.persons).forEach(sanitizeTags)
+	Object.values(data.persons).forEach(sanitizePersonExtras)
 
 	originalApplyImport(data)
 
@@ -3469,7 +3247,12 @@ let originalStartApp = startApp
 startApp = () => {
 	didMigrateLegacyLinks = false
 
-	Object.values(persons).forEach(sanitizeTags)
+	// The tints that an older version kept in the browser are not used any more
+	try {
+		localStorage.removeItem(`tagPalette`)
+	} catch {}
+
+	Object.values(persons).forEach(sanitizePersonExtras)
 
 	if(didMigrateLegacyLinks){
 		saveData()
@@ -3484,7 +3267,7 @@ startApp = () => {
 function moveLegacyLinksAfterLoad() {
 	didMigrateLegacyLinks = false
 
-	Object.values(persons).forEach(sanitizeTags)
+	Object.values(persons).forEach(sanitizePersonExtras)
 
 	if(didMigrateLegacyLinks){
 		saveData()
@@ -3492,7 +3275,7 @@ function moveLegacyLinksAfterLoad() {
 	}
 }
 
-// The header island gets the tags, the note and the links to the right of the name, the tags are pills with no hashtag and clicking one opens the directory filtered on it, a note that is longer than four lines is cut with a Show more, the edit action is the way into the edit dialog
+// The header island gets the note and the links to the right of the name, a note that is longer than four lines is cut with a Show more, the edit action is the way into the edit dialog
 let originalViewPerson = viewPerson
 
 viewPerson = (...viewArguments) => {
@@ -3517,17 +3300,12 @@ function renderPersonAbout() {
 		return
 	}
 
-	let tagsHtml = (person.tags ?? [])
-		.map((tagText) => buildTagPillHtml(tagText, {
-			clickHandler : `openDirectoryForTag(this.dataset.tagKey)`
-		}))
-		.join(``)
-	let hasContent = tagsHtml != `` || Boolean(person.note)
+	let hasContent = Boolean(person.note)
 	let noteHtml = person.note ? `<div class="note collapsed">${buildNoteHtml(person.note)}</div><span class="noteToggle" onclick="togglePersonNote(this)" hidden>Show more</span>` : ``
 
 	aboutElement.classList.toggle(`blank`, !hasContent)
 
-	aboutElement.innerHTML = `<div class="top"><div class="tags">${tagsHtml}</div><span class="aboutEdit" onclick="openPersonDetails()">${hasContent ? `edit` : `+ Tags &amp; note`}</span></div>${noteHtml}`
+	aboutElement.innerHTML = `<div class="top"><span class="aboutEdit" onclick="openPersonDetails()">${hasContent ? `edit` : `+ Note`}</span></div>${noteHtml}`
 
 	let noteElement = aboutElement.querySelector(`.note`)
 	let toggleElement = aboutElement.querySelector(`.noteToggle`)
@@ -3543,82 +3321,8 @@ function togglePersonNote(toggleElement) {
 	toggleElement.textContent = isCollapsed ? `Show more` : `Show less`
 }
 
-// A tag pill on a profile opens the directory with that tag already chosen, any other way of opening the directory shows everybody
-let originalOpenDirectory = openDirectory
-
-openDirectory = () => {
-	activeDirectoryTagKey = pendingDirectoryTagKey
-	pendingDirectoryTagKey = null
-
-	originalOpenDirectory()
-}
-
-function openDirectoryForTag(tagKey) {
-	pendingDirectoryTagKey = tagKey
-
-	openDirectory()
-}
-
-// Only the people with the chosen tag are kept in the groups, the cross-references under a birth name are kept for the same people, and a group that is left with nobody is dropped
-let originalGetDirectoryGroups = getDirectoryGroups
-
-getDirectoryGroups = () => {
-	let groups = originalGetDirectoryGroups()
-
-	if(activeDirectoryTagKey === null){
-		return groups
-	}
-
-	return groups
-		.map((group) => ({
-			...group,
-			entries : group.entries.filter((entry) => personHasTag(entry.person, activeDirectoryTagKey))
-		}))
-		.filter((group) => group.entries.length > 0)
-}
-
-// The bar of every tag that is in use sits under the header of the directory, with the number of people for each, choosing the tag that is already chosen clears the filter again, and so does the clear button, a tag that nobody has any more can not stay chosen
-function buildDirectoryTagBarHtml(tagUsage) {
-	let pillsHtml = tagUsage
-		.map((usage) => buildTagPillHtml(usage.label, {
-			clickHandler : `toggleDirectoryTag(this.dataset.tagKey)`,
-			extraHtml : `<span class="count">${usage.count}</span>`,
-			isSelected : usage.tagKey == activeDirectoryTagKey
-		}))
-		.join(``)
-	let clearHtml = activeDirectoryTagKey === null ? `` : `<span class="clearTag" onclick="toggleDirectoryTag(null)">Clear filter \u00d7</span>`
-
-	return `<div class="tagBar${activeDirectoryTagKey === null ? `` : ` filtering`}">${pillsHtml}${clearHtml}</div>`
-}
-
-let originalRenderDirectory = renderDirectory
-
-renderDirectory = () => {
-	let tagUsage = getTagUsage()
-
-	if(activeDirectoryTagKey !== null && !tagUsage.some((usage) => usage.tagKey == activeDirectoryTagKey)){
-		activeDirectoryTagKey = null
-	}
-
-	originalRenderDirectory()
-
-	let headerElement = document.querySelector(`#directory > .header`)
-
-	if(headerElement && tagUsage.length > 0){
-		headerElement.insertAdjacentHTML(`afterend`, buildDirectoryTagBarHtml(tagUsage))
-	}
-}
-
-function toggleDirectoryTag(tagKey) {
-	activeDirectoryTagKey = tagKey === null || tagKey === activeDirectoryTagKey ? null : tagKey
-
-	clearDirectoryFocus()
-	renderDirectory()
-}
-
-// The search box is read by the main search only, the relations dialogs ask for matches with their own words and keep the old behaviour, a word matches when it is in the name, in a tag or in the note, a word with a hashtag in front is only looked for in the tags, and a hashtag alone matches every person that has a tag
+// The search box is read by the main search only, the relations dialogs ask for matches with their own words and keep the old behaviour, a word matches when it is in the name or in the note
 let originalFindPersonMatches = findPersonMatches
-let originalBuildSearchResultHtml = buildSearchResultHtml
 
 function isMainSearchQuery(terms) {
 	return splitSearchTerms(document.getElementById(`search`).value).join(` `) == terms.join(` `)
@@ -3629,24 +3333,12 @@ findPersonMatches = (terms) => {
 		return originalFindPersonMatches(terms)
 	}
 
-	let tagTerms = terms.map((term) => term.replace(/^#+/, ``)).filter((tagTerm) => tagTerm != ``)
-	let isAllTagsQuery = terms.some((term) => /^#+$/.test(term))
 	let matches = []
 
 	for(let [id, person] of Object.entries(persons)){
 		let preferredName = getPreferredName(person)
-		let tagTexts = (person.tags ?? []).map((tagText) => tagText.toLowerCase())
 		let noteText = getNotePlainText(person.note ?? ``).toLowerCase()
-		let isTermMatching = (term, nameText) => {
-			let tagTerm = term.replace(/^#+/, ``)
-			let isTagMatching = tagTerm == `` ? tagTexts.length > 0 : tagTexts.some((tagText) => tagText.includes(tagTerm))
-
-			if(term.startsWith(`#`)){
-				return isTagMatching
-			}
-
-			return nameText.includes(term) || isTagMatching || noteText.includes(term)
-		}
+		let isTermMatching = (term, nameText) => nameText.includes(term) || noteText.includes(term)
 		let matchedName = [preferredName, ...(person.names?.variants ?? [])].find((name) => {
 			let nameText = formatNameSearchText(name).toLowerCase()
 
@@ -3661,34 +3353,14 @@ findPersonMatches = (terms) => {
 			id : id,
 			text : formatNameTextWithBirth(matchedName),
 			isPreferred : matchedName === preferredName,
-			label : getNameLabel(person),
-			matchedTags : isAllTagsQuery ? [...(person.tags ?? [])] : (person.tags ?? []).filter((tagText) => tagTerms.some((tagTerm) => tagText.toLowerCase().includes(tagTerm)))
+			label : getNameLabel(person)
 		})
 	}
 
 	return matches.sort((firstMatch, secondMatch) => firstMatch.text.localeCompare(secondMatch.text))
 }
 
-// The tags that matched are on the right of the row as pills with a hashtag, a row with no matching tag is drawn exactly as before
-buildSearchResultHtml = (match, terms) => {
-	let resultHtml = originalBuildSearchResultHtml(match, terms)
-
-	if(!match.matchedTags || match.matchedTags.length == 0){
-		return resultHtml
-	}
-
-	let tagsHtml = match.matchedTags
-		.map((tagText) => buildTagPillHtml(tagText, {
-			prefix : `#`
-		}))
-		.join(``)
-
-	return resultHtml
-		.replace(`class="result"`, `class="result hasTags"`)
-		.replace(/<\/div>$/, `<div class="tags">${tagsHtml}</div></div>`)
-}
-
-// The edit dialog holds the tags, the note and the links of the person on screen, it is opened by the edit action of the header, nothing is changed until Save is pressed
+// The edit dialog holds the note of the person on screen, it is opened by the edit action of the header, nothing is changed until Save is pressed
 function openPersonDetails() {
 	let personId = activeHistory.at(-1)
 	let person = persons[personId]
@@ -3698,18 +3370,12 @@ function openPersonDetails() {
 	}
 
 	personDetailsPersonId = personId
-	personDetailsDraftTags = [...(person.tags ?? [])]
-	personDetailsSuggestionIndex = -1
 
 	document.getElementById(`personDetailsTitle`).textContent = `Edit ${getNameLabel(person)}`
 	document.getElementById(`personNote`).value = person.note ?? ``
 	document.getElementById(`personNoteAddedAt`).textContent = person.note && isValidSourceAddedAt(person.noteSourceAddedAt) ? `Added ${formatSourceAddedAt(person.noteSourceAddedAt)}` : ``
 	document.getElementById(`personNoteAddedAt`).hidden = !(person.note && isValidSourceAddedAt(person.noteSourceAddedAt))
-	document.getElementById(`personTagInput`).value = ``
 
-	renderPersonTagPills()
-
-	document.getElementById(`personTagSuggestions`).innerHTML = ``
 	document.getElementById(`personDetailsDialog`).showModal()
 }
 
@@ -3717,142 +3383,7 @@ function closePersonDetails() {
 	document.getElementById(`personDetailsDialog`).close()
 }
 
-function renderPersonTagPills() {
-	document.getElementById(`personTagPills`).innerHTML = personDetailsDraftTags
-		.map((tagText, index) => buildTagPillHtml(tagText, {
-			extraHtml : `<span class="remove" title="Remove" onclick="removePersonDraftTag(${index})">\u00d7</span>`
-		}))
-		.join(``)
-}
-
-// Tags that are already on the person are not offered, the ones that start with what is typed come first, and then the ones that more people have, the last row adds exactly what was typed, which is a new tag when nobody has it yet
-function getTagSuggestions(queryText) {
-	let queryKey = cleanTagText(queryText).toLowerCase()
-	let draftKeys = new Set(personDetailsDraftTags.map(normalizeTagKey))
-
-	return getTagUsage()
-		.filter((usage) => !draftKeys.has(usage.tagKey) && usage.tagKey.includes(queryKey))
-		.sort((firstUsage, secondUsage) => (secondUsage.tagKey.startsWith(queryKey) - firstUsage.tagKey.startsWith(queryKey)) || secondUsage.count - firstUsage.count || firstUsage.label.localeCompare(secondUsage.label))
-		.slice(0, 8)
-}
-
-function renderPersonTagSuggestions() {
-	let suggestionsElement = document.getElementById(`personTagSuggestions`)
-	let queryText = cleanTagText(document.getElementById(`personTagInput`).value)
-	let queryKey = queryText.toLowerCase()
-	let suggestions = getTagSuggestions(queryText)
-	let draftKeys = new Set(personDetailsDraftTags.map(normalizeTagKey))
-	let hasCreateRow = queryText != `` && !draftKeys.has(queryKey) && !suggestions.some((usage) => usage.tagKey == queryKey)
-
-	personDetailsSuggestionLabels = suggestions.map((usage) => usage.label)
-	personDetailsSuggestionIndex = Math.min(personDetailsSuggestionIndex, personDetailsSuggestionLabels.length - 1)
-
-	let suggestionsHtml = suggestions
-		.map((usage, index) => `<div class="suggestion${index == personDetailsSuggestionIndex ? ` selected` : ``}" data-tag-label="${escapeHtml(usage.label)}" onclick="choosePersonTagSuggestion(this.dataset.tagLabel)">${buildTagPillHtml(usage.label)}<span class="count">${describeCount(usage.count, `person`, `people`)}</span></div>`)
-		.join(``)
-	let createHtml = hasCreateRow ? `<div class="suggestion create" data-tag-label="${escapeHtml(queryText)}" onclick="choosePersonTagSuggestion(this.dataset.tagLabel)"><span class="createText">Add \u201c${escapeHtml(queryText)}\u201d</span></div>` : ``
-
-	suggestionsElement.innerHTML = `${suggestionsHtml}${createHtml}`
-}
-
-// Adds a tag to the list of the dialog, a tag that is already there is not added again, and a tag that nobody has used gets its tint here, which is the moment it is made
-function addPersonDraftTag(tagText) {
-	let tagEntry = resolveTagEntry(tagText)
-
-	if(!tagEntry){
-		return
-	}
-
-	if(!personDetailsDraftTags.some((draftTag) => normalizeTagKey(draftTag) == normalizeTagKey(tagEntry.label))){
-		personDetailsDraftTags.push(tagEntry.label)
-	}
-}
-
-function removePersonDraftTag(index) {
-	personDetailsDraftTags.splice(index, 1)
-
-	renderPersonTagPills()
-	renderPersonTagSuggestions()
-	document.getElementById(`personTagInput`).focus()
-}
-
-// Clicking a suggestion, or Enter or a comma in the box, adds the tag, empties the box and keeps the cursor in it so the next tag can be typed straight away
-function choosePersonTagSuggestion(tagText) {
-	let inputElement = document.getElementById(`personTagInput`)
-
-	addPersonDraftTag(tagText)
-
-	inputElement.value = ``
-	personDetailsSuggestionIndex = -1
-
-	renderPersonTagPills()
-	renderPersonTagSuggestions()
-
-	inputElement.focus()
-}
-
-// A comma that is typed or pasted ends a tag, everything before the last comma is added and the rest stays in the box, every other keystroke only draws the list again from the top
-function handlePersonTagInput() {
-	let inputElement = document.getElementById(`personTagInput`)
-
-	if(inputElement.value.includes(`,`)){
-		let parts = inputElement.value.split(`,`)
-
-		inputElement.value = parts.pop()
-
-		for(let part of parts){
-			addPersonDraftTag(part)
-		}
-
-		renderPersonTagPills()
-	}
-
-	personDetailsSuggestionIndex = -1
-
-	renderPersonTagSuggestions()
-}
-
-// Enter and a comma add the row the arrows are on, or what is typed when no row is chosen, Enter never saves the dialog from this box, the arrows move through the list, and Backspace in an empty box takes the last tag away
-function handlePersonTagKey(event) {
-	let inputElement = event.target
-
-	if(event.key == `Enter` || event.key == `,`){
-		event.preventDefault()
-
-		if(event.key == `Enter` && personDetailsSuggestionIndex != -1){
-			choosePersonTagSuggestion(personDetailsSuggestionLabels[personDetailsSuggestionIndex])
-		} else {
-			choosePersonTagSuggestion(inputElement.value)
-		}
-	} else if(event.key == `ArrowDown` || event.key == `ArrowUp`){
-		if(personDetailsSuggestionLabels.length == 0){
-			return
-		}
-
-		event.preventDefault()
-
-		personDetailsSuggestionIndex = event.key == `ArrowDown` ? Math.min(personDetailsSuggestionIndex + 1, personDetailsSuggestionLabels.length - 1) : Math.max(personDetailsSuggestionIndex - 1, -1)
-
-		renderPersonTagSuggestions()
-	} else if(event.key == `Backspace` && inputElement.value == `` && personDetailsDraftTags.length > 0){
-		removePersonDraftTag(personDetailsDraftTags.length - 1)
-	}
-}
-
-// The list is shown while the box has the focus, the mouse is kept from taking the focus when it presses on the list, so a click still reaches the row
-function showPersonTagSuggestions() {
-	personDetailsSuggestionIndex = -1
-
-	renderPersonTagSuggestions()
-}
-
-function hidePersonTagSuggestions() {
-	document.getElementById(`personTagSuggestions`).innerHTML = ``
-
-	personDetailsSuggestionIndex = -1
-}
-
-// Saves what is in the dialog on the person, text that was typed in the tag box and not yet added is added first, the person is cleaned like everywhere else, which drops what is empty, and the profile is drawn again, which also saves
+// Saves what is in the dialog on the person, the person is cleaned like everywhere else, which drops what is empty, and the profile is drawn again, which also saves
 function savePersonDetails(event) {
 	event.preventDefault()
 
@@ -3864,13 +3395,10 @@ function savePersonDetails(event) {
 		return
 	}
 
-	addPersonDraftTag(document.getElementById(`personTagInput`).value)
-
 	let previousNoteText = person.note ?? ``
 	let newNoteText = document.getElementById(`personNote`).value
 	let noteSourceAddedAt = getSourceAddedAt(previousNoteText, newNoteText, person.noteSourceAddedAt)
 
-	person.tags = [...personDetailsDraftTags]
 	person.note = newNoteText
 
 	if(noteSourceAddedAt){
@@ -3879,7 +3407,7 @@ function savePersonDetails(event) {
 		delete person.noteSourceAddedAt
 	}
 
-	sanitizeTags(person)
+	sanitizePersonExtras(person)
 	saveData()
 	closePersonDetails()
 	viewPerson(personDetailsPersonId)
@@ -4050,7 +3578,7 @@ function findMentionMatches(queryText) {
 		.slice(0, 6)
 }
 
-// One text box for a note or a source, with the @mention list and the quick create of a person, it is made once for the note of a person and for the source of a relation, a place and a life event, this part comes after the tags above, whose helpers read and show the text, the text of a box is kept the way it is saved, with a mention as the token @[id|name], but it is shown as @Name while it is typed, this is done by giving the box its own value property, so the code of every dialog keeps reading and writing box.value as before and never sees a token on screen, nor a name in the data
+// One text box for a note or a source, with the @mention list and the quick create of a person, it is made once for the note of a person and for the source of a relation, a place and a life event, this part comes after the note helpers above, which read and show the text, the text of a box is kept the way it is saved, with a mention as the token @[id|name], but it is shown as @Name while it is typed, this is done by giving the box its own value property, so the code of every dialog keeps reading and writing box.value as before and never sees a token on screen, nor a name in the data
 
 let sourceEditors = new WeakMap()
 let textareaValueDescriptor = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, `value`)
@@ -4735,7 +4263,7 @@ viewPerson = (...viewArguments) => {
 	renderSourcesIsland()
 }
 
-// The printable dossier of the person on screen, this part comes after the tags above because the dossier uses their tag pills and note helpers, nothing in it runs until a key or a button asks for it, the dossier is built into #printDossier, which is hidden on screen and is the only thing that is shown on paper, it is filled when the options dialog is confirmed and when the browser is about to print on its own, and it is emptied again when the printing is over, so the page never carries a second copy of the profile
+// The printable dossier of the person on screen, this part comes after the note helpers above, which the dossier uses, nothing in it runs until a key or a button asks for it, the dossier is built into #printDossier, which is hidden on screen and is the only thing that is shown on paper, it is filled when the options dialog is confirmed and when the browser is about to print on its own, and it is emptied again when the printing is over, so the page never carries a second copy of the profile
 
 // The web addresses of the dossier in the order they are first met, each one once, the number of an address is its place in this list, it is made again for every dossier
 let printSourceNumbers = new Map()
@@ -4814,7 +4342,7 @@ function buildPrintLifespanHtml(person) {
 	return parts.join(``)
 }
 
-// The contact information under the tags of the header, only when it was chosen in the dialog, which starts with it off because it holds private numbers and addresses, the entries in use come first and the past ones after them, marked as past, each as a line with the type and the label on the left and the value on the right, as plain text, a web address is not numbered because it is not a source
+// The contact information under the cause of death in the header, only when it was chosen in the dialog, which starts with it off because it holds private numbers and addresses, the entries in use come first and the past ones after them, marked as past, each as a line with the type and the label on the left and the value on the right, as plain text, a web address is not numbered because it is not a source
 function buildPrintContactsHtml(person, options) {
 	if(!options.includeContacts){
 		return ``
@@ -4838,9 +4366,7 @@ function buildPrintContactsHtml(person, options) {
 }
 
 function buildPrintHeaderHtml(person, options) {
-	let tagsHtml = options.includeTags ? (person.tags ?? []).map((tagText) => buildTagPillHtml(tagText)).join(``) : ``
-
-	return `<header class="dossierHeader"><div class="silhouette ${escapeHtml(getPreferredGender(person)?.value ?? `unknown`)}"></div><div class="identity"><div class="name">${buildNameHtml(getPreferredName(person))}</div><div class="dates">${buildPrintLifespanHtml(person)}</div>${options.includeCauseOfDeath && person.causeOfDeath ? `<div class="causeOfDeath">Cause of death: ${escapeHtml(person.causeOfDeath)}</div>` : ``}${tagsHtml == `` ? `` : `<div class="tags">${tagsHtml}</div>`}${buildPrintContactsHtml(person, options)}</div></header>`
+	return `<header class="dossierHeader"><div class="silhouette ${escapeHtml(getPreferredGender(person)?.value ?? `unknown`)}"></div><div class="identity"><div class="name">${buildNameHtml(getPreferredName(person))}</div><div class="dates">${buildPrintLifespanHtml(person)}</div>${options.includeCauseOfDeath && person.causeOfDeath ? `<div class="causeOfDeath">Cause of death: ${escapeHtml(person.causeOfDeath)}</div>` : ``}${buildPrintContactsHtml(person, options)}</div></header>`
 }
 
 function buildPrintBiographyHtml(person, options) {
@@ -5070,7 +4596,6 @@ function buildPrintDossierHtml(personId, options) {
 function getDefaultPrintOptions(person) {
 	return {
 		includeBiography : Boolean(person.note),
-		includeTags : (person.tags ?? []).length > 0,
 		includeCauseOfDeath : (person.causeOfDeath ?? ``) != ``,
 		includeContacts : false,
 		includeRelations : true,
@@ -5086,7 +4611,6 @@ function getDefaultPrintOptions(person) {
 function readPrintOptions() {
 	return {
 		includeBiography : document.getElementById(`printBiography`).checked,
-		includeTags : document.getElementById(`printTags`).checked,
 		includeCauseOfDeath : document.getElementById(`printCauseOfDeath`).checked,
 		includeContacts : document.getElementById(`printContacts`).checked,
 		includeRelations : document.getElementById(`printRelations`).checked,
@@ -5125,7 +4649,6 @@ function openPrintDialog() {
 
 	for(let [elementId, isChecked, isAvailable] of [
 		[`printBiography`, defaultOptions.includeBiography, Boolean(person.note)],
-		[`printTags`, defaultOptions.includeTags, (person.tags ?? []).length > 0],
 		[`printCauseOfDeath`, defaultOptions.includeCauseOfDeath, (person.causeOfDeath ?? ``) != ``],
 		[`printContacts`, defaultOptions.includeContacts, getContactEntries(person, false).length + getContactEntries(person, true).length > 0],
 		[`printRelations`, true, true],
@@ -5233,7 +4756,7 @@ window.addEventListener(`beforeprint`, () => {
 
 window.addEventListener(`afterprint`, clearPrintDossier)
 
-// Contact information of a person, this part wraps startApp, applyImport, the header and the edit dialog of the person and the search, so it comes after the tags above and before the app starts, the person is { contacts : [ { type : `phone`, label : `Work`, value : `0412 345 678`, isPast : true } ] }, the type is one of phone, email, address, social and other, the label and isPast are only there when they are used, and a person with no contact is saved exactly as before, so the export and the import carry the list along with everything else
+// Contact information of a person, this part wraps startApp, applyImport, the header and the edit dialog of the person and the search, so it comes after the note above and before the app starts, the person is { contacts : [ { type : `phone`, label : `Work`, value : `0412 345 678`, isPast : true } ] }, the type is one of phone, email, address, social and other, the label and isPast are only there when they are used, and a person with no contact is saved exactly as before, so the export and the import carry the list along with everything else
 
 let contactTypes = [`phone`, `email`, `address`, `social`, `other`]
 
@@ -5493,7 +5016,7 @@ function togglePastContacts() {
 	renderPersonAbout()
 }
 
-// The pills go under the tags and above the note in the header island, a person with only a note or tags is drawn exactly as before, a person with contacts is never drawn as blank, so the island has its edge, and the past ones stay out of sight behind a muted toggle, when the person has no content at all the edit action says that contacts can be added too
+// The pills go above the note in the header island, a person with only a note is drawn exactly as before, a person with contacts is never drawn as blank, so the island has its edge, and the past ones stay out of sight behind a muted toggle, when the person has no content at all the edit action says that contacts can be added too
 let originalRenderPersonAbout = renderPersonAbout
 
 renderPersonAbout = () => {
@@ -5513,7 +5036,7 @@ renderPersonAbout = () => {
 
 	if(activeContacts.length == 0 && pastContacts.length == 0){
 		if(aboutElement.classList.contains(`blank`) && editElement){
-			editElement.innerHTML = `+ Tags, note &amp; contacts`
+			editElement.innerHTML = `+ Note &amp; contacts`
 		}
 
 		return
@@ -5681,7 +5204,7 @@ savePersonDetails = (event) => {
 	originalSavePersonDetails(event)
 }
 
-// Phone numbers are searched by their digits as well, so 0412345678 finds 0412 345 678, the other types are searched as typed, the hashtag words of the tag search are not looked for here
+// Phone numbers are searched by their digits as well, so 0412345678 finds 0412 345 678, the other types are searched as typed
 function isContactMatchingTerm(contact, term) {
 	let valueText = contact.value.toLowerCase()
 
@@ -5702,7 +5225,7 @@ let previousFindPersonMatchesForContacts = findPersonMatches
 findPersonMatches = (terms) => {
 	let matches = previousFindPersonMatchesForContacts(terms)
 
-	if(!isMainSearchQuery(terms) || terms.some((term) => term.startsWith(`#`))){
+	if(!isMainSearchQuery(terms)){
 		return matches
 	}
 
@@ -5743,7 +5266,6 @@ findPersonMatches = (terms) => {
 			text : formatNameTextWithBirth(preferredName),
 			isPreferred : true,
 			label : getNameLabel(person),
-			matchedTags : [],
 			matchedContacts : matchedContacts
 		})
 	}
@@ -5880,7 +5402,7 @@ let previousFindPersonMatchesForCause = findPersonMatches
 findPersonMatches = (terms) => {
 	let matches = previousFindPersonMatchesForCause(terms)
 
-	if(!isMainSearchQuery(terms) || terms.some((term) => term.startsWith(`#`))){
+	if(!isMainSearchQuery(terms)){
 		return matches
 	}
 
@@ -5917,7 +5439,6 @@ findPersonMatches = (terms) => {
 			text : formatNameTextWithBirth(preferredName),
 			isPreferred : true,
 			label : getNameLabel(person),
-			matchedTags : [],
 			matchedCause : person.causeOfDeath
 		})
 	}

@@ -4364,7 +4364,7 @@ function buildConstellationStatusHtml(layout) {
 	return `<span class="filter">Showing the tree of ${escapeHtml(getNameLabel(persons[namedId]))} \u00b7 ${activeMemberIds.size} ${activeMemberIds.size == 1 ? `person` : `people`}</span><span class="clearTree" onclick="showAllConstellationTrees()">Show All Trees \u00d7</span>`
 }
 
-// The picture sits under the header and the tag bar, above the groups, a directory with nobody in it has no picture, and a tree that has none of the people with the chosen tag says so where the list would be
+// The picture sits under the header, above the groups, a directory with nobody in it has no picture, and a tree that has nobody in it says so where the list would be
 let originalRenderDirectoryForConstellation = renderDirectory
 
 // Asking for the chosen tree first drops it when its people are gone, so the status line and the list agree
@@ -4394,7 +4394,7 @@ renderDirectory = () => {
 	groupsElement.insertAdjacentHTML(`beforebegin`, `<div class="constellation"><div class="scroller"><canvas id="constellationAxis" aria-hidden="true"></canvas><canvas id="constellationCanvas" aria-label="Family constellation, every person is a dot and the height is the year of birth"></canvas></div><div class="status">${buildConstellationStatusHtml(constellationLayout)}</div></div>`)
 
 	if(groupsElement.children.length == 0){
-		groupsElement.insertAdjacentHTML(`beforeend`, `<div class="noMatch">Nobody in this family tree has the chosen tag.</div>`)
+		groupsElement.insertAdjacentHTML(`beforeend`, `<div class="noMatch">Nobody to show in this family tree.</div>`)
 	}
 
 	let canvasElement = document.getElementById(`constellationCanvas`)
@@ -4408,7 +4408,7 @@ renderDirectory = () => {
 	}
 }
 
-// Opening the directory from the toolbar shows every tree, like the tag filter does, and the picture is drawn once the directory is visible, because it is drawn into a hidden element before that
+// Opening the directory from the toolbar shows every tree, and the picture is drawn once the directory is visible, because it is drawn into a hidden element before that
 let originalOpenDirectoryForConstellation = openDirectory
 
 openDirectory = () => {
@@ -4473,7 +4473,7 @@ directoryElementForConstellation.addEventListener(`mouseout`, (event) => {
 	}
 })
 
-// The people of the chosen tree are the only ones kept in the groups, together with the tag filter, the cross-references under a birth name stay for the same people, and a group that is left with nobody is dropped
+// The people of the chosen tree are the only ones kept in the groups, the cross-references under a birth name stay for the same people, and a group that is left with nobody is dropped
 let originalGetDirectoryGroupsForConstellation = getDirectoryGroups
 
 getDirectoryGroups = () => {
