@@ -1327,6 +1327,10 @@ let nominatimIntervalMilliseconds = 1100
 let mapTileUrl = `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}`
 let mapLabelTileUrl = `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}`
 
+// In the dark theme the map is the Esri World Dark Gray basemap, the same two layers, tiles and then labels, and no more a key or a referrer than the light one
+let mapDarkTileUrl = `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}`
+let mapDarkLabelTileUrl = `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}`
+
 // The Esri tiles stop at zoom 16, so the map does too
 let mapMaximumZoom = 16
 let mapAttribution = `Tiles &copy; Esri`
@@ -1342,6 +1346,7 @@ let mapRenderDelayMilliseconds = 400
 let mapState = {
 	mode : `all`,
 	familyKey : ``,
+	labelLayer : null,
 	leafletMap : null,
 	markerLayer : null,
 	pinPlacementName : null,
@@ -1350,7 +1355,8 @@ let mapState = {
 	renderTimer : null,
 	boundsPoints : [],
 	focusPoints : [],
-	legendSteps : []
+	legendSteps : [],
+	tileLayer : null
 }
 
 // What the geocoder is doing, the keys of the names that were not found are kept for this visit, so one that is not on the map is not asked for again and again
@@ -1488,12 +1494,12 @@ function ensureLeafletMap() {
 		worldCopyJump : true
 	}).setView([20, 0], 2)
 
-	L.tileLayer(mapTileUrl, {
+	mapState.tileLayer = L.tileLayer(getActiveTheme() == `dark` ? mapDarkTileUrl : mapTileUrl, {
 		attribution : mapAttribution,
 		maxZoom : mapMaximumZoom
 	}).addTo(leafletMap)
 
-	L.tileLayer(mapLabelTileUrl, {
+	mapState.labelLayer = L.tileLayer(getActiveTheme() == `dark` ? mapDarkLabelTileUrl : mapLabelTileUrl, {
 		maxZoom : mapMaximumZoom
 	}).addTo(leafletMap)
 
@@ -1521,6 +1527,18 @@ function ensureLeafletMap() {
 	}).observe(canvasElement)
 
 	return true
+}
+
+// The two tile layers change to the tiles of the theme that is on, the view, the pins and the zoom stay as they are, a map that was never opened has no layers and reads the theme when it is made
+function updateMapTheme() {
+	if(!mapState.tileLayer || !mapState.labelLayer){
+		return
+	}
+
+	let isDark = getActiveTheme() == `dark`
+
+	mapState.tileLayer.setUrl(isDark ? mapDarkTileUrl : mapTileUrl)
+	mapState.labelLayer.setUrl(isDark ? mapDarkLabelTileUrl : mapLabelTileUrl)
 }
 
 // Brings the places into view, the places that the map was opened on if there are pins for them, else everything that is drawn, one pin is shown close and several are fitted with room around them, nothing at all shows the world

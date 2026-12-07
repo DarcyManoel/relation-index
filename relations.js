@@ -3202,12 +3202,78 @@ function saveRelations(event) {
 
 // The family constellation at the top of the directory, which stays in place while only the list under it scrolls, and which shows where the person under the pointer, or under the keyboard, stands in it, every person is a dot, the height of the dot is the year of birth, the people who are connected by parents, siblings, partners or children make one family tree, the trees stand side by side from the biggest to the smallest, and the people who are connected to nobody are grouped at the right end, hovering a tree draws a halo around it and clicking it filters the list of the directory below to the people of that tree, this part wraps the directory functions of scripts.js, which are read before this file, nothing here is saved, the picture is made again from the people every time the directory is drawn
 
-// The same colours as the silhouettes of the profile, a person with no gender is grey
-let constellationGenderColors = {
-	male : `#4a76a8`,
-	female : `#b55674`,
-	[`non-binary`] : `#7b56b0`,
-	unknown : `#808080`
+// The colours of the picture, one set for each theme, the light set is what the picture always had, the dark set is a deep slate with softly glowing dots, the dots have the colours of the silhouettes of the profile, a person with no gender is grey, the set is chosen every time the picture is drawn, so the picture is drawn again when the theme is switched
+let constellationColorSchemes = {
+	dark : {
+		activeRing : `rgba(238, 240, 244, .8)`,
+		axisText : `rgba(154, 161, 174, .95)`,
+		dotGlowPixels : 6,
+		familyFill : `rgba(126, 168, 218, .1)`,
+		familyGlow : `rgba(126, 168, 218, .95)`,
+		familyRing : `rgba(126, 168, 218, .95)`,
+		familyStroke : `rgba(126, 168, 218, .85)`,
+		fadedLine : `rgba(200, 210, 230, .12)`,
+		focusLine : `rgba(238, 240, 244, .85)`,
+		genderColors : {
+			male : `#7ea8da`,
+			female : `#e07b9b`,
+			[`non-binary`] : `#a98be0`,
+			unknown : `#8a93a3`
+		},
+		hoverHaloRgb : `190, 200, 220`,
+		hoverHaloStrokeRgb : `170, 180, 200`,
+		labelBorder : `rgba(154, 161, 174, .5)`,
+		labelFill : `rgba(26, 29, 35, .95)`,
+		labelLifespan : `#9aa1ae`,
+		labelName : `#eef0f4`,
+		linkedFamilyLine : `rgba(126, 168, 218, .8)`,
+		plainLine : `rgba(180, 190, 210, .34)`,
+		pointedRingInner : `#eef0f4`,
+		pointedRingOuter : `rgba(17, 19, 23, .95)`,
+		relationRing : `rgba(126, 168, 218, .95)`,
+		selectedHaloFill : `rgba(170, 180, 200, .12)`,
+		selectedHaloStroke : `rgba(220, 226, 238, .7)`,
+		undatedBand : `rgba(255, 255, 255, .05)`,
+		unrelatedLine : `rgba(200, 210, 230, .07)`,
+		yearLine : `rgba(255, 255, 255, .07)`
+	},
+	light : {
+		activeRing : `rgba(0, 0, 0, .7)`,
+		axisText : `rgba(110, 110, 110, .95)`,
+		dotGlowPixels : 0,
+		familyFill : `rgba(74, 118, 168, .07)`,
+		familyGlow : `rgba(74, 118, 168, .9)`,
+		familyRing : `rgba(74, 118, 168, .95)`,
+		familyStroke : `rgba(74, 118, 168, .8)`,
+		fadedLine : `rgba(90, 90, 90, .14)`,
+		focusLine : `rgba(40, 40, 40, .85)`,
+		genderColors : {
+			male : `#4a76a8`,
+			female : `#b55674`,
+			[`non-binary`] : `#7b56b0`,
+			unknown : `#808080`
+		},
+		hoverHaloRgb : `200, 200, 200`,
+		hoverHaloStrokeRgb : `120, 120, 120`,
+		labelBorder : `rgba(120, 120, 120, .55)`,
+		labelFill : `rgba(255, 255, 255, .95)`,
+		labelLifespan : `#808080`,
+		labelName : `#111111`,
+		linkedFamilyLine : `rgba(74, 118, 168, .75)`,
+		plainLine : `rgba(90, 90, 90, .4)`,
+		pointedRingInner : `#000000`,
+		pointedRingOuter : `rgba(255, 255, 255, .95)`,
+		relationRing : `rgba(74, 118, 168, .95)`,
+		selectedHaloFill : `rgba(120, 120, 120, .16)`,
+		selectedHaloStroke : `rgba(60, 60, 60, .75)`,
+		undatedBand : `rgba(200, 200, 200, .2)`,
+		unrelatedLine : `rgba(90, 90, 90, .08)`,
+		yearLine : `rgba(150, 150, 150, .22)`
+	}
+}
+
+function getConstellationColors() {
+	return constellationColorSchemes[getActiveTheme()]
 }
 
 // The measures of the picture in pixels, the height never changes and the width follows the directory, when the trees need more room than that the picture scrolls sideways instead of squeezing them together, so two trees never touch
@@ -3267,7 +3333,6 @@ let hoveredConstellationPersonId = null
 let constellationSnapRadiusPixels = 16
 let constellationLabelFontPixels = 12
 let constellationUnrelatedFadeFactor = .18
-let constellationUnrelatedLineStyle = `rgba(90, 90, 90, .08)`
 
 // Every link between two people that have pages, written once whichever of the two lists it was found in, parents and children are one kind of link with a direction, the people are in the order of their ids so the picture is the same every time
 function buildConstellationGraph() {
@@ -3890,6 +3955,7 @@ function paintConstellation() {
 	canvasElement.style.marginLeft = document.getElementById(`constellationAxis`) ? `-${constellationAxisWidthPixels}px` : `0px`
 
 	let context = canvasElement.getContext(`2d`)
+	let colors = getConstellationColors()
 
 	context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
 	context.clearRect(0, 0, widthPixels, constellationHeightPixels)
@@ -3901,7 +3967,7 @@ function paintConstellation() {
 		let yearStep = getConstellationYearStep(layout.maxYear - layout.minYear)
 
 		context.lineWidth = 1
-		context.strokeStyle = `rgba(150, 150, 150, .22)`
+		context.strokeStyle = colors.yearLine
 
 		for(let year = Math.ceil(layout.minYear / yearStep) * yearStep; year <= layout.maxYear; year += yearStep){
 			let lineHeight = Math.round(layout.getYearHeight(year)) + .5
@@ -3914,7 +3980,7 @@ function paintConstellation() {
 	}
 
 	if(layout.hasUndatedTrees){
-		context.fillStyle = `rgba(200, 200, 200, .2)`
+		context.fillStyle = colors.undatedBand
 		context.fillRect(0, layout.bandTop, widthPixels, layout.bandBottom - layout.bandTop)
 	}
 
@@ -3926,13 +3992,13 @@ function paintConstellation() {
 	let focusIds = hoverCluster && hoverCluster.nodeById.has(hoveredConstellationPersonId) ? getConstellationDirectRelationIds(layout, hoveredConstellationPersonId) : null
 
 	if(focusIds){
-		strokeConstellationLinks(context, layout, constellationUnrelatedLineStyle, 1, (firstId, secondId) => !(focusIds.has(firstId) && focusIds.has(secondId)))
-		strokeConstellationLinks(context, layout, `rgba(40, 40, 40, .85)`, 1.5, (firstId, secondId) => focusIds.has(firstId) && focusIds.has(secondId))
+		strokeConstellationLinks(context, layout, colors.unrelatedLine, 1, (firstId, secondId) => !(focusIds.has(firstId) && focusIds.has(secondId)))
+		strokeConstellationLinks(context, layout, colors.focusLine, 1.5, (firstId, secondId) => focusIds.has(firstId) && focusIds.has(secondId))
 	} else if(highlightMemberIds){
-		strokeConstellationLinks(context, layout, `rgba(90, 90, 90, .14)`, 1, (firstId, secondId) => !(highlightMemberIds.has(firstId) && highlightMemberIds.has(secondId)))
-		strokeConstellationLinks(context, layout, `rgba(74, 118, 168, .75)`, 1, (firstId, secondId) => highlightMemberIds.has(firstId) && highlightMemberIds.has(secondId))
+		strokeConstellationLinks(context, layout, colors.fadedLine, 1, (firstId, secondId) => !(highlightMemberIds.has(firstId) && highlightMemberIds.has(secondId)))
+		strokeConstellationLinks(context, layout, colors.linkedFamilyLine, 1, (firstId, secondId) => highlightMemberIds.has(firstId) && highlightMemberIds.has(secondId))
 	} else {
-		strokeConstellationLinks(context, layout, `rgba(90, 90, 90, .4)`, 1, () => true)
+		strokeConstellationLinks(context, layout, colors.plainLine, 1, () => true)
 	}
 
 	let activeMemberIds = getActiveConstellationMemberIds()
@@ -3947,10 +4013,10 @@ function paintConstellation() {
 
 		traceConstellationHalo(context, cluster.bounds)
 
-		context.fillStyle = isSelected ? `rgba(120, 120, 120, .16)` : `rgba(200, 200, 200, ${.28 * constellationHoverProgress})`
+		context.fillStyle = isSelected ? colors.selectedHaloFill : `rgba(${colors.hoverHaloRgb}, ${.28 * constellationHoverProgress})`
 		context.fill()
 		context.lineWidth = 1.5
-		context.strokeStyle = isSelected ? `rgba(60, 60, 60, .75)` : `rgba(120, 120, 120, ${.6 * constellationHoverProgress})`
+		context.strokeStyle = isSelected ? colors.selectedHaloStroke : `rgba(${colors.hoverHaloStrokeRgb}, ${.6 * constellationHoverProgress})`
 		context.stroke()
 	})
 
@@ -3962,11 +4028,11 @@ function paintConstellation() {
 
 		context.beginPath()
 		context.arc(familyCircle.x, familyCircle.y, familyCircle.radius + constellationDotRadiusPixels + constellationFamilyCirclePaddingPixels, 0, Math.PI * 2)
-		context.fillStyle = `rgba(74, 118, 168, .07)`
+		context.fillStyle = colors.familyFill
 		context.fill()
 		context.lineWidth = 1.5
 		context.setLineDash([5, 4])
-		context.strokeStyle = `rgba(74, 118, 168, .8)`
+		context.strokeStyle = colors.familyStroke
 		context.stroke()
 		context.setLineDash([])
 	}
@@ -3982,18 +4048,31 @@ function paintConstellation() {
 			let hoverFactor = !focusIds || focusIds.has(node.personId) ? 1 : constellationUnrelatedFadeFactor
 
 			context.globalAlpha = (isDimmed ? .2 : node.isEstimated ? .5 : 1) * hoverFactor
-			context.fillStyle = constellationGenderColors[node.genderValue] ?? constellationGenderColors.unknown
+			context.fillStyle = colors.genderColors[node.genderValue] ?? colors.genderColors.unknown
+
+			// In the dark theme a dot glows a little in its own colour
+			if(colors.dotGlowPixels > 0){
+				context.save()
+				context.shadowBlur = colors.dotGlowPixels
+				context.shadowColor = context.fillStyle
+			}
+
 			context.beginPath()
 			context.arc(node.x, node.y, constellationDotRadiusPixels, 0, Math.PI * 2)
 			context.fill()
+
+			if(colors.dotGlowPixels > 0){
+				context.restore()
+			}
+
 			context.globalAlpha = 1
 
 			if(isFamilyMember){
 				context.save()
 				context.shadowBlur = 7
-				context.shadowColor = `rgba(74, 118, 168, .9)`
+				context.shadowColor = colors.familyGlow
 				context.lineWidth = 1.5
-				context.strokeStyle = `rgba(74, 118, 168, .95)`
+				context.strokeStyle = colors.familyRing
 				context.beginPath()
 				context.arc(node.x, node.y, constellationDotRadiusPixels + 2.5, 0, Math.PI * 2)
 				context.stroke()
@@ -4002,7 +4081,7 @@ function paintConstellation() {
 
 			if(isDirectRelation){
 				context.lineWidth = 1.5
-				context.strokeStyle = `rgba(74, 118, 168, .95)`
+				context.strokeStyle = colors.relationRing
 				context.beginPath()
 				context.arc(node.x, node.y, constellationDotRadiusPixels + 3, 0, Math.PI * 2)
 				context.stroke()
@@ -4010,7 +4089,7 @@ function paintConstellation() {
 
 			if(node.personId === activePersonId){
 				context.lineWidth = 1.5
-				context.strokeStyle = `rgba(0, 0, 0, .7)`
+				context.strokeStyle = colors.activeRing
 				context.beginPath()
 				context.arc(node.x, node.y, constellationDotRadiusPixels + 3.5, 0, Math.PI * 2)
 				context.stroke()
@@ -4025,10 +4104,10 @@ function paintConstellation() {
 		context.beginPath()
 		context.arc(highlightedNode.x, highlightedNode.y, constellationDotRadiusPixels + 6, 0, Math.PI * 2)
 		context.lineWidth = 4
-		context.strokeStyle = `rgba(255, 255, 255, .95)`
+		context.strokeStyle = colors.pointedRingOuter
 		context.stroke()
 		context.lineWidth = 2
-		context.strokeStyle = `#000000`
+		context.strokeStyle = colors.pointedRingInner
 		context.stroke()
 	}
 
@@ -4039,10 +4118,10 @@ function paintConstellation() {
 		context.beginPath()
 		context.arc(pointedNode.x, pointedNode.y, constellationDotRadiusPixels + 5, 0, Math.PI * 2)
 		context.lineWidth = 4
-		context.strokeStyle = `rgba(255, 255, 255, .95)`
+		context.strokeStyle = colors.pointedRingOuter
 		context.stroke()
 		context.lineWidth = 2
-		context.strokeStyle = `#000000`
+		context.strokeStyle = colors.pointedRingInner
 		context.stroke()
 
 		drawConstellationLabel(context, pointedNode, widthPixels)
@@ -4103,7 +4182,7 @@ function paintConstellationAxis(layout, pixelRatio) {
 	context.font = `10px sans-serif`
 	context.textAlign = `left`
 	context.textBaseline = `middle`
-	context.fillStyle = `rgba(110, 110, 110, .95)`
+	context.fillStyle = getConstellationColors().axisText
 
 	if(layout.hasDatedTrees){
 		let yearStep = getConstellationYearStep(layout.maxYear - layout.minYear)
@@ -4149,17 +4228,19 @@ function drawConstellationLabel(context, node, widthPixels) {
 		bottom : top + heightPixels
 	})
 
-	context.fillStyle = `rgba(255, 255, 255, .95)`
+	let colors = getConstellationColors()
+
+	context.fillStyle = colors.labelFill
 	context.fill()
 	context.lineWidth = 1
-	context.strokeStyle = `rgba(120, 120, 120, .55)`
+	context.strokeStyle = colors.labelBorder
 	context.stroke()
 
-	context.fillStyle = `#111111`
+	context.fillStyle = colors.labelName
 	context.fillText(nameText, left + paddingPixels, top + heightPixels / 2)
 
 	if(lifespanText != ``){
-		context.fillStyle = `#808080`
+		context.fillStyle = colors.labelLifespan
 		context.fillText(lifespanText, left + paddingPixels + nameWidth + gapPixels, top + heightPixels / 2)
 	}
 }

@@ -3285,9 +3285,9 @@ function resolveTagEntry(tagText) {
 	return getTagPaletteEntry(tagKey)
 }
 
-// The tint as three colours that the stylesheet reads, a soft background, a border a little deeper, and nearly black text of the same hue, which stays readable on every hue
+// The tint of a tag is only its hue, the stylesheet makes the soft background, the deeper border and the text of the same hue from it, one way for the light theme and another for the dark theme, so the text stays readable on every hue in both
 function buildTagStyleAttribute(tagEntry) {
-	return `style="--tagBackground: hsl(${tagEntry.hue}, 75%, 90%); --tagBorder: hsl(${tagEntry.hue}, 45%, 72%); --tagText: hsl(${tagEntry.hue}, 45%, 18%)"`
+	return `style="--tagHue: ${tagEntry.hue}"`
 }
 
 // One pill, options are prefix (the hashtag of search results), clickHandler (the text of an onclick that can read this.dataset.tagKey), extraHtml (a count or a remove cross) and isSelected
@@ -6266,3 +6266,71 @@ viewPerson = (...viewArguments) => {
 }
 
 restoreEditMode()
+
+// The theme of the page, the saved choice when there is one and the choice of the system otherwise, the page is put in its theme by a small script in the head of index.html before it is drawn, and this part keeps it up to date, the theme is the attribute data-theme of the root element, which the stylesheet reads, and the saved choice is only written when the toggle is used, so a page that was never toggled follows the system
+let themeStorageKey = `relationIndexTheme`
+
+function getStoredTheme() {
+	try {
+		let storedTheme = localStorage.getItem(themeStorageKey)
+
+		return storedTheme == `dark` || storedTheme == `light` ? storedTheme : null
+	} catch {
+		return null
+	}
+}
+
+function getSystemTheme() {
+	return window.matchMedia && window.matchMedia(`(prefers-color-scheme: dark)`).matches ? `dark` : `light`
+}
+
+function getActiveTheme() {
+	return document.documentElement.dataset.theme == `dark` ? `dark` : `light`
+}
+
+// The button says the theme that it switches to
+function updateThemeButton() {
+	let isDark = getActiveTheme() == `dark`
+
+	document.getElementById(`themeLabel`).textContent = isDark ? `Light Mode` : `Dark Mode`
+	document.getElementById(`themeButton`).setAttribute(`aria-label`, isDark ? `Switch to light mode` : `Switch to dark mode`)
+}
+
+// What is drawn by script and not by the stylesheet is drawn again in the colours of the theme, the constellation of the directory and the tiles of the map
+function refreshThemeLayers() {
+	updateThemeButton()
+
+	if(typeof paintConstellation == `function`){
+		paintConstellation()
+	}
+
+	if(typeof updateMapTheme == `function`){
+		updateMapTheme()
+	}
+}
+
+function applyTheme(theme) {
+	document.documentElement.dataset.theme = theme
+
+	refreshThemeLayers()
+}
+
+function toggleTheme() {
+	let nextTheme = getActiveTheme() == `dark` ? `light` : `dark`
+
+	try {
+		localStorage.setItem(themeStorageKey, nextTheme)
+	} catch {}
+
+	applyTheme(nextTheme)
+}
+
+if(window.matchMedia){
+	window.matchMedia(`(prefers-color-scheme: dark)`).addEventListener(`change`, () => {
+		if(getStoredTheme() == null){
+			applyTheme(getSystemTheme())
+		}
+	})
+}
+
+updateThemeButton()

@@ -1,3 +1,34 @@
+/* the colours of the page are read from these tokens, the light theme is here and the dark theme is at the end of the file, in a block for screens only, so that printing always gives dark ink on white paper */
+:root{
+	--amber: #c98a00;
+	--barDatesRgb: 235 235 235;
+	--blue: #4a76a8;
+	--blueDeep: #2f5276;
+	--controlRgb: 200 200 200;
+	--genderFemale: #b55674;
+	--genderMale: #4a76a8;
+	--genderNonBinary: #7b56b0;
+	--genderUnknown: #808080;
+	--hairline: transparent;
+	--orange: darkorange;
+	--red: #dc2626;
+	--redBright: red;
+	--surface: #ffffff;
+	--surfaceRgb: 255 255 255;
+	--text: black;
+	--text111: #111111;
+	--text333: #333333;
+	--text444: #444444;
+	--text555: #555555;
+	--text666: #666666;
+	--text777: #777777;
+	--text999: #999999;
+	--textMuted: grey;
+	--textOnStrong: white;
+	--viewport: #f2f3f5;
+	--wingRgb: 246 246 246;
+	color-scheme: light;
+}
 @keyframes invalidPulse{
 	0%{
 		box-shadow: 0 0 0 .22em rgba(220, 38, 38, .85);
@@ -20,7 +51,8 @@
 }
 html,
 body{
-	background: #f2f3f5;
+	background: var(--viewport);
+	color: var(--text);
 	min-height: 100dvh;
 	overscroll-behavior: none;
 }
@@ -46,7 +78,7 @@ body{
 			gap: .5em;
 			>div{
 				backdrop-filter: blur(12px);
-				background: rgba(255, 255, 255, .78);
+				background: rgb(var(--surfaceRgb) / .78);
 				border-radius: .75em;
 				box-shadow: 0 .1em .4em rgba(0, 0, 0, .06);
 				cursor: pointer;
@@ -67,7 +99,7 @@ body{
 			position: relative;
 			&:before,
 			&:after{
-				background: grey;
+				background: var(--textMuted);
 				border-radius: 1em;
 				content: '';
 				height: 10%;
@@ -90,7 +122,7 @@ body{
 			z-index: 1;
 			>.pill{
 				backdrop-filter: blur(12px);
-				background: rgba(255, 255, 255, .78);
+				background: rgb(var(--surfaceRgb) / .78);
 				border-radius: .75em;
 				box-shadow: 0 .1em .4em rgba(0, 0, 0, .06);
 				display: flex;
@@ -125,7 +157,7 @@ body{
 				animation: none;
 				z-index: 3;
 				>.pill{
-					background: rgba(255, 255, 255, .95);
+					background: rgb(var(--surfaceRgb) / .95);
 					border-radius: 1em;
 					>.label{
 						opacity: 1;
@@ -177,7 +209,7 @@ body{
 				text-overflow: ellipsis;
 				white-space: nowrap;
 				&:hover{
-					background: rgba(200, 200, 200, .5);
+					background: rgb(var(--controlRgb) / .5);
 					border-radius: 1em;
 				}
 			}
@@ -195,7 +227,7 @@ body{
 			z-index: 1;
 			>.pill{
 				backdrop-filter: blur(12px);
-				background: rgba(255, 255, 255, .78);
+				background: rgb(var(--surfaceRgb) / .78);
 				border-radius: .75em;
 				box-shadow: 0 .1em .4em rgba(0, 0, 0, .06);
 				display: flex;
@@ -204,7 +236,7 @@ body{
 				position: absolute;
 				top: 0;
 				>.icon{
-					color: grey;
+					color: var(--textMuted);
 					&:before,
 					&:after{
 						display: none;
@@ -230,7 +262,7 @@ body{
 				animation: none;
 				z-index: 3;
 				>.pill{
-					background: rgba(255, 255, 255, .95);
+					background: rgb(var(--surfaceRgb) / .95);
 					border-radius: 1em;
 					>.label{
 						opacity: 1;
@@ -252,7 +284,7 @@ body{
 			z-index: 1;
 			>.pill{
 				backdrop-filter: blur(12px);
-				background: rgba(255, 255, 255, .78);
+				background: rgb(var(--surfaceRgb) / .78);
 				border-radius: .75em;
 				box-shadow: 0 .1em .4em rgba(0, 0, 0, .06);
 				display: flex;
@@ -283,7 +315,7 @@ body{
 				animation: none;
 				z-index: 3;
 				>.pill{
-					background: rgba(255, 255, 255, .95);
+					background: rgb(var(--surfaceRgb) / .95);
 					border-radius: 1em;
 					>.label{
 						opacity: 1;
@@ -313,7 +345,7 @@ body{
 			}
 			>.pill{
 				backdrop-filter: blur(12px);
-				background: rgba(255, 255, 255, .78);
+				background: rgb(var(--surfaceRgb) / .78);
 				border-radius: .75em;
 				box-shadow: 0 .1em .4em rgba(0, 0, 0, .06);
 				display: flex;
@@ -330,7 +362,7 @@ body{
 					width: 0;
 				}
 				>.icon{
-					color: grey;
+					color: var(--textMuted);
 					&:before{
 						background: none;
 						border: .12em solid currentColor;
@@ -359,7 +391,7 @@ body{
 				animation: none;
 				z-index: 3;
 				>.pill{
-					background: rgba(255, 255, 255, .95);
+					background: rgb(var(--surfaceRgb) / .95);
 					border-radius: 1em;
 					>.label{
 						opacity: 1;
@@ -374,18 +406,18 @@ body{
 		}
 		#export{
 			&.hasChanges>.pill>.icon{
-				color: #c98a00;
+				color: var(--amber);
 			}
 			&.urgentBackup>.pill>.icon{
-				color: #dc2626;
+				color: var(--red);
 			}
 		}
 		#exportNote{
 			backdrop-filter: blur(14px);
-			background: rgba(255, 255, 255, .92);
+			background: rgb(var(--surfaceRgb) / .92);
 			border-radius: .75em;
 			box-shadow: 0 .25em .8em rgba(0, 0, 0, .08);
-			color: grey;
+			color: var(--textMuted);
 			cursor: default;
 			font-size: .7em;
 			line-height: 1.2;
@@ -420,7 +452,7 @@ body{
 		}
 		#results{
 			backdrop-filter: blur(14px);
-			background: rgba(255, 255, 255, .92);
+			background: rgb(var(--surfaceRgb) / .92);
 			border-radius: .75em;
 			box-shadow: 0 .25em .8em rgba(0, 0, 0, .08);
 			left: 0;
@@ -440,7 +472,7 @@ body{
 				display: none;
 			}
 			>.moreCue{
-				color: grey;
+				color: var(--textMuted);
 				font-size: .75em;
 				height: 2em;
 				left: 0;
@@ -457,13 +489,13 @@ body{
 				width: 100%;
 				z-index: 2;
 				&.top{
-					background: linear-gradient(to top, transparent, rgba(255, 255, 255, .96));
+					background: linear-gradient(to top, transparent, rgb(var(--surfaceRgb) / .96));
 					border-radius: .75em .75em 0 0;
 					margin-bottom: -2em;
 					top: 0;
 				}
 				&.bottom{
-					background: linear-gradient(to bottom, transparent, rgba(255, 255, 255, .96));
+					background: linear-gradient(to bottom, transparent, rgb(var(--surfaceRgb) / .96));
 					border-radius: 0 0 .75em .75em;
 					bottom: 0;
 					margin-top: -2em;
@@ -474,7 +506,7 @@ body{
 				}
 			}
 			&:not(.keyboardNav)>.result:hover{
-				background: rgba(200, 200, 200, .35);
+				background: rgb(var(--controlRgb) / .35);
 				border-radius: 1em;
 			}
 			&:not(.keyboardNav)>.result>.kind.hasPath:hover{
@@ -494,7 +526,7 @@ body{
 				color: inherit;
 			}
 			>.heading{
-				color: grey;
+				color: var(--textMuted);
 				font-size: .8em;
 				letter-spacing: .1em;
 				margin: 0 .25em;
@@ -508,7 +540,7 @@ body{
 				margin: 0 .25em;
 				padding: .25em .5em;
 				&.selected{
-					background: rgba(200, 200, 200, .35);
+					background: rgb(var(--controlRgb) / .35);
 					border-radius: 1em;
 				}
 				>.text{
@@ -517,7 +549,7 @@ body{
 					white-space: nowrap;
 				}
 				>.kind{
-					color: grey;
+					color: var(--textMuted);
 					font-size: .8em;
 					overflow: hidden;
 					text-overflow: ellipsis;
@@ -529,14 +561,14 @@ body{
 				}
 			}
 			>.none{
-				color: grey;
+				color: var(--textMuted);
 				margin: 0 .25em;
 				padding: .25em .5em;
 			}
 		}
 		#search{
 			backdrop-filter: blur(12px);
-			background: rgba(255, 255, 255, .78);
+			background: rgb(var(--surfaceRgb) / .78);
 			border: none;
 			border-radius: .75em;
 			box-shadow: 0 .1em .4em rgba(0, 0, 0, .06);
@@ -544,10 +576,10 @@ body{
 			width: 20em;
 		}
 		#search:hover{
-			background: rgba(255, 255, 255, .95);
+			background: rgb(var(--surfaceRgb) / .95);
 		}
 		#search:focus{
-			background: rgba(255, 255, 255, .95);
+			background: rgb(var(--surfaceRgb) / .95);
 			border-radius: 1em;
 			width: 30em;
 		}
@@ -556,7 +588,7 @@ body{
 		padding: 1em;
 		#header{
 			align-items: flex-start;
-			background: #ffffff;
+			background: var(--surface);
 			border-radius: 1em;
 			display: flex;
 			gap: 1em;
@@ -566,8 +598,8 @@ body{
 				display: none;
 			}
 			>.silhouette{
-				--ink: #808080;
-				--tint: rgba(200, 200, 200, .3);
+				--ink: var(--genderUnknown);
+				--tint: rgb(var(--controlRgb) / .3);
 				aspect-ratio: 1;
 				background: var(--tint);
 				border-radius: 50%;
@@ -577,15 +609,15 @@ body{
 				user-select: none;
 				width: 8.2em;
 				&.male{
-					--ink: #4a76a8;
+					--ink: var(--genderMale);
 					--tint: rgba(100, 150, 220, .22);
 				}
 				&.female{
-					--ink: #b55674;
+					--ink: var(--genderFemale);
 					--tint: rgba(220, 115, 145, .22);
 				}
 				&.non-binary{
-					--ink: #7b56b0;
+					--ink: var(--genderNonBinary);
 					--tint: rgba(155, 115, 215, .22);
 				}
 				&::after{
@@ -601,7 +633,7 @@ body{
 			font-size: 2em;
 			width: fit-content;
 			&.kbdFocus{
-				background: rgba(200, 200, 200, .3);
+				background: rgb(var(--controlRgb) / .3);
 				border-radius: .25em;
 			}
 			>.rename,
@@ -612,25 +644,25 @@ body{
 			}
 			>.rename{
 				&:hover{
-					background: rgba(200, 200, 200, .3);
+					background: rgb(var(--controlRgb) / .3);
 				}
 				>.familyName{
 					font-style: italic;
 				}
 				>.birthName{
-					color: grey;
+					color: var(--textMuted);
 					font-size: .6em;
 					font-style: italic;
 				}
 			}
 			>.delete{
-				color: grey;
+				color: var(--textMuted);
 				opacity: 0;
 				@media (hover: none){
 					opacity: 1;
 				}
 				&:hover{
-					color: red;
+					color: var(--redBright);
 				}
 			}
 			&.kbdFocus,
@@ -653,17 +685,17 @@ body{
 				display: none;
 			}
 			&:hover{
-				background: rgba(200, 200, 200, .3);
+				background: rgb(var(--controlRgb) / .3);
 			}
 			>.label{
 				font-weight: bold;
 				margin-right: .25em;
 			}
 			>.empty{
-				color: grey;
+				color: var(--textMuted);
 			}
 			&.kbdFocus{
-				background: rgba(200, 200, 200, .3);
+				background: rgb(var(--controlRgb) / .3);
 			}
 		}
 		#lifespan{
@@ -683,24 +715,24 @@ body{
 				white-space: nowrap;
 				width: fit-content;
 				&:hover{
-					background: rgba(200, 200, 200, .3);
+					background: rgb(var(--controlRgb) / .3);
 				}
 				>.label{
 					font-weight: bold;
 					margin-right: .25em;
 				}
 				&.kbdFocus{
-					background: rgba(200, 200, 200, .3);
+					background: rgb(var(--controlRgb) / .3);
 				}
 				>.detail{
 					padding-right: .25em;
 				}
 				>.empty{
-					color: grey;
+					color: var(--textMuted);
 				}
 			}
 			>.age{
-				color: grey;
+				color: var(--textMuted);
 				grid-column: 2;
 				margin-left: 1em;
 				&.current,
@@ -711,7 +743,7 @@ body{
 					grid-row: 2;
 				}
 				>.alert{
-					color: darkorange;
+					color: var(--orange);
 					cursor: pointer;
 				}
 			}
@@ -734,7 +766,7 @@ body{
 			}
 		}
 		#relations{
-			background: #ffffff;
+			background: var(--surface);
 			border-radius: 1em;
 			display: flex;
 			flex-direction: column;
@@ -754,7 +786,7 @@ body{
 				>.heading{
 					align-items: baseline;
 					border-radius: .25em;
-					color: grey;
+					color: var(--textMuted);
 					cursor: pointer;
 					display: flex;
 					font-size: .8em;
@@ -766,7 +798,7 @@ body{
 					width: fit-content;
 					&.kbdFocus,
 					&:hover{
-						background: rgba(200, 200, 200, .3);
+						background: rgb(var(--controlRgb) / .3);
 					}
 					&.kbdFocus>.action{
 						opacity: 1;
@@ -780,7 +812,7 @@ body{
 							opacity: 1;
 						}
 						&:hover{
-							color: black;
+							color: var(--text);
 						}
 						>u{
 							text-decoration: none;
@@ -798,7 +830,7 @@ body{
 						display: flex;
 						gap: .5em;
 						&.empty{
-							color: grey;
+							color: var(--textMuted);
 							cursor: pointer;
 							width: fit-content;
 						}
@@ -810,8 +842,8 @@ body{
 							text-decoration: underline;
 						}
 						>.badge{
-							--ink: #808080;
-							--tint: rgba(200, 200, 200, .3);
+							--ink: var(--genderUnknown);
+							--tint: rgb(var(--controlRgb) / .3);
 							aspect-ratio: 1;
 							background: var(--tint);
 							border-radius: 50%;
@@ -820,19 +852,19 @@ body{
 							position: relative;
 							width: 2.4em;
 							&.male{
-								--ink: #4a76a8;
+								--ink: var(--genderMale);
 								--tint: rgba(100, 150, 220, .22);
 							}
 							&.female{
-								--ink: #b55674;
+								--ink: var(--genderFemale);
 								--tint: rgba(220, 115, 145, .22);
 							}
 							&.non-binary{
-								--ink: #7b56b0;
+								--ink: var(--genderNonBinary);
 								--tint: rgba(155, 115, 215, .22);
 							}
 							&.plain{
-								border: .12em dashed grey;
+								border: .12em dashed var(--textMuted);
 							}
 							&::after{
 								background: var(--ink);
@@ -857,12 +889,12 @@ body{
 									}
 								}
 								>.warning{
-									color: darkorange;
+									color: var(--orange);
 									cursor: help;
 									font-weight: bold;
 								}
 								>.promote{
-									background: rgba(200, 200, 200, .3);
+									background: rgb(var(--controlRgb) / .3);
 									border-radius: .75em;
 									cursor: pointer;
 									font-size: .8em;
@@ -873,13 +905,13 @@ body{
 										opacity: 1;
 									}
 									&:hover{
-										background: rgba(200, 200, 200, .5);
+										background: rgb(var(--controlRgb) / .5);
 										border-radius: 1em;
 									}
 								}
 							}
 							>.meta{
-								color: grey;
+								color: var(--textMuted);
 								font-size: .8em;
 							}
 						}
@@ -888,7 +920,7 @@ body{
 			}
 		}
 		#timeline{
-			background: #ffffff;
+			background: var(--surface);
 			border-radius: 1em;
 			overflow-x: visible;
 			padding: 1.25em;
@@ -896,7 +928,7 @@ body{
 				display: none;
 			}
 			>.heading{
-				color: grey;
+				color: var(--textMuted);
 				font-size: .8em;
 				letter-spacing: .1em;
 				margin-bottom: .5em;
@@ -922,7 +954,7 @@ body{
 							position: absolute;
 							top: 0;
 							>.yearLabel{
-								color: grey;
+								color: var(--textMuted);
 								display: inline-block;
 								font-size: .7em;
 								transform: translateX(-50%);
@@ -949,27 +981,27 @@ body{
 								filter: saturate(1.5);
 							}
 							>.bar{
-								--ink: #808080;
-								--tint: rgba(200, 200, 200, .45);
+								--ink: var(--genderUnknown);
+								--tint: rgb(var(--controlRgb) / .45);
 								background: var(--tint);
 								border-radius: .35em;
 								height: 1.15em;
 								position: absolute;
 								&.male{
-									--ink: #4a76a8;
+									--ink: var(--genderMale);
 									--tint: rgba(100, 150, 220, .35);
 								}
 								&.female{
-									--ink: #b55674;
+									--ink: var(--genderFemale);
 									--tint: rgba(220, 115, 145, .35);
 								}
 								&.non-binary{
-									--ink: #7b56b0;
+									--ink: var(--genderNonBinary);
 									--tint: rgba(155, 115, 215, .35);
 								}
 								&.unknown{
-									--ink: #808080;
-									--tint: rgba(200, 200, 200, .45);
+									--ink: var(--genderUnknown);
+									--tint: rgb(var(--controlRgb) / .45);
 								}
 								&.living{
 									-webkit-mask-image: linear-gradient(to right, black 72%, transparent 100%);
@@ -984,9 +1016,9 @@ body{
 							}
 							>.barDates{
 								backdrop-filter: blur(8px);
-								background: rgba(235, 235, 235, .92);
+								background: rgb(var(--barDatesRgb) / .92);
 								border-radius: .4em;
-								color: #333;
+								color: var(--text333);
 								font-size: .72em;
 								opacity: 0;
 								padding: .1em .45em;
@@ -1017,7 +1049,7 @@ body{
 							font-weight: bold;
 						}
 						&.hovered{
-							background: rgba(200, 200, 200, .3);
+							background: rgb(var(--controlRgb) / .3);
 							border-radius: .35em;
 							margin: 0 -.35em;
 							padding: 0 .35em;
@@ -1027,7 +1059,7 @@ body{
 			}
 		}
 		#lifeEvents{
-			background: #ffffff;
+			background: var(--surface);
 			border-radius: 1em;
 			padding: 1.25em;
 			&:empty{
@@ -1050,7 +1082,7 @@ body{
 				>.heading{
 					align-items: baseline;
 					border-radius: .25em;
-					color: grey;
+					color: var(--textMuted);
 					cursor: pointer;
 					display: flex;
 					font-size: .8em;
@@ -1062,7 +1094,7 @@ body{
 					user-select: none;
 					&.kbdFocus,
 					&:hover{
-						background: rgba(200, 200, 200, .3);
+						background: rgb(var(--controlRgb) / .3);
 					}
 					&.kbdFocus>.action{
 						opacity: 1;
@@ -1077,12 +1109,12 @@ body{
 							pointer-events: auto;
 						}
 						&:hover{
-							color: black;
+							color: var(--text);
 						}
 					}
 				}
 				>.filter{
-					background: rgba(200, 200, 200, .3);
+					background: rgb(var(--controlRgb) / .3);
 					border-radius: .75em;
 					display: flex;
 					flex: none;
@@ -1091,22 +1123,22 @@ body{
 					user-select: none;
 					>.option{
 						border-radius: .6em;
-						color: grey;
+						color: var(--textMuted);
 						cursor: pointer;
 						padding: 0 .75em;
 						&:hover{
-							color: black;
+							color: var(--text);
 						}
 						&.selected{
-							background: #ffffff;
-							color: black;
+							background: var(--surface);
+							color: var(--text);
 						}
 					}
 				}
 			}
 			>.lifeEventsBody{
 				>.none{
-					color: grey;
+					color: var(--textMuted);
 					font-size: .9em;
 				}
 				>.track{
@@ -1123,8 +1155,8 @@ body{
 						top: 50%;
 					}
 					>.bar{
-						--ink: #808080;
-						--tint: rgba(200, 200, 200, .45);
+						--ink: var(--genderUnknown);
+						--tint: rgb(var(--controlRgb) / .45);
 						background: var(--tint);
 						border-radius: .35em;
 						box-shadow: inset 0 0 0 .12em var(--ink);
@@ -1132,20 +1164,20 @@ body{
 						position: absolute;
 						top: .175em;
 						&.male{
-							--ink: #4a76a8;
+							--ink: var(--genderMale);
 							--tint: rgba(100, 150, 220, .35);
 						}
 						&.female{
-							--ink: #b55674;
+							--ink: var(--genderFemale);
 							--tint: rgba(220, 115, 145, .35);
 						}
 						&.non-binary{
-							--ink: #7b56b0;
+							--ink: var(--genderNonBinary);
 							--tint: rgba(155, 115, 215, .35);
 						}
 						&.unknown{
-							--ink: #808080;
-							--tint: rgba(200, 200, 200, .45);
+							--ink: var(--genderUnknown);
+							--tint: rgb(var(--controlRgb) / .45);
 						}
 						&.living{
 							-webkit-mask-image: linear-gradient(to right, black 72%, transparent 100%);
@@ -1156,7 +1188,7 @@ body{
 					}
 					>.dot{
 						background: rgba(150, 150, 150, .9);
-						border: .12em solid #ffffff;
+						border: .12em solid var(--surface);
 						border-radius: 50%;
 						cursor: default;
 						height: .8em;
@@ -1198,7 +1230,7 @@ body{
 						}
 						&.hovered>.content,
 						&.kbdFocus>.content{
-							background: rgba(200, 200, 200, .3);
+							background: rgb(var(--controlRgb) / .3);
 							border-radius: .35em;
 							margin: 0 -.35em;
 							padding: 0 .35em;
@@ -1211,7 +1243,7 @@ body{
 							opacity: 1;
 						}
 						&.own>.marker>.toggle{
-							color: #333333;
+							color: var(--text333);
 						}
 						>.marker{
 							align-items: center;
@@ -1263,7 +1295,7 @@ body{
 								}
 							}
 							>.when{
-								color: grey;
+								color: var(--textMuted);
 								font-size: .8em;
 								>.edit{
 									margin-left: .5em;
@@ -1279,7 +1311,7 @@ body{
 			}
 		}
 		#places{
-			background: #ffffff;
+			background: var(--surface);
 			border-radius: 1em;
 			padding: 1.25em;
 			&:empty{
@@ -1291,7 +1323,7 @@ body{
 			>.heading{
 				align-items: baseline;
 				border-radius: .25em;
-				color: grey;
+				color: var(--textMuted);
 				cursor: pointer;
 				display: flex;
 				font-size: .8em;
@@ -1303,7 +1335,7 @@ body{
 				width: fit-content;
 				&.kbdFocus,
 				&:hover{
-					background: rgba(200, 200, 200, .3);
+					background: rgb(var(--controlRgb) / .3);
 				}
 				&.kbdFocus>.action{
 					opacity: 1;
@@ -1317,7 +1349,7 @@ body{
 						opacity: 1;
 					}
 					&:hover{
-						color: black;
+						color: var(--text);
 					}
 					>u{
 						text-decoration: none;
@@ -1341,21 +1373,21 @@ body{
 						text-decoration: underline;
 					}
 					&.empty{
-						color: grey;
+						color: var(--textMuted);
 						width: fit-content;
 						&.kbdFocus{
 							text-decoration: underline;
 						}
 					}
 					>.kind{
-						background: rgba(200, 200, 200, .3);
+						background: rgb(var(--controlRgb) / .3);
 						border-radius: .75em;
-						color: grey;
+						color: var(--textMuted);
 						font-size: .75em;
 						padding: 0 .6em;
 					}
 					>.years{
-						color: grey;
+						color: var(--textMuted);
 						font-size: .8em;
 					}
 					>.links{
@@ -1363,14 +1395,14 @@ body{
 						flex-wrap: wrap;
 						gap: .25em;
 						>.link{
-							background: rgba(200, 200, 200, .3);
+							background: rgb(var(--controlRgb) / .3);
 							border-radius: .75em;
 							color: inherit;
 							font-size: .75em;
 							padding: 0 .6em;
 							text-decoration: none;
 							&:hover{
-								background: rgba(200, 200, 200, .5);
+								background: rgb(var(--controlRgb) / .5);
 								border-radius: 1em;
 							}
 						}
@@ -1380,7 +1412,7 @@ body{
 		}
 	}
 	#directory{
-		background: #ffffff;
+		background: var(--surface);
 		border-radius: 1em;
 		margin: 1em;
 		padding: 1.25em;
@@ -1388,7 +1420,7 @@ body{
 			display: none;
 		}
 		&:not(.keyboardNav)>.groups>.group>.people>.person:hover{
-			background: rgba(200, 200, 200, .3);
+			background: rgb(var(--controlRgb) / .3);
 		}
 		>.header{
 			align-items: center;
@@ -1404,11 +1436,11 @@ body{
 					font-size: 2em;
 				}
 				>.count{
-					color: grey;
+					color: var(--textMuted);
 				}
 			}
 			>.audit{
-				background: rgba(200, 200, 200, .3);
+				background: rgb(var(--controlRgb) / .3);
 				border-radius: .75em;
 				cursor: pointer;
 				flex: none;
@@ -1417,13 +1449,13 @@ body{
 				user-select: none;
 				white-space: nowrap;
 				&:hover{
-					background: rgba(200, 200, 200, .5);
+					background: rgb(var(--controlRgb) / .5);
 					border-radius: 1em;
 				}
 			}
 		}
 		>.empty{
-			color: grey;
+			color: var(--textMuted);
 		}
 		>.groups{
 			>.group{
@@ -1431,7 +1463,7 @@ body{
 					margin-top: 0;
 				}
 				>.heading{
-					color: grey;
+					color: var(--textMuted);
 					font-size: .8em;
 					letter-spacing: .1em;
 					margin-top: 1em;
@@ -1455,11 +1487,11 @@ body{
 						scroll-margin-bottom: 1em;
 						scroll-margin-top: 5em;
 						&.kbdFocus{
-							background: rgba(200, 200, 200, .3);
+							background: rgb(var(--controlRgb) / .3);
 						}
 						>.badge{
-							--ink: #808080;
-							--tint: rgba(200, 200, 200, .3);
+							--ink: var(--genderUnknown);
+							--tint: rgb(var(--controlRgb) / .3);
 							aspect-ratio: 1;
 							background: var(--tint);
 							border-radius: 50%;
@@ -1468,20 +1500,20 @@ body{
 							position: relative;
 							width: 2.4em;
 							&.male{
-								--ink: #4a76a8;
+								--ink: var(--genderMale);
 								--tint: rgba(100, 150, 220, .22);
 							}
 							&.female{
-								--ink: #b55674;
+								--ink: var(--genderFemale);
 								--tint: rgba(220, 115, 145, .22);
 							}
 							&.non-binary{
-								--ink: #7b56b0;
+								--ink: var(--genderNonBinary);
 								--tint: rgba(155, 115, 215, .22);
 							}
 							&.unknown{
-								--ink: #808080;
-								--tint: rgba(200, 200, 200, .3);
+								--ink: var(--genderUnknown);
+								--tint: rgb(var(--controlRgb) / .3);
 							}
 							&::after{
 								background: var(--ink);
@@ -1492,7 +1524,7 @@ body{
 							}
 						}
 						&.reference{
-							color: grey;
+							color: var(--textMuted);
 							font-size: .9em;
 							>.info>.name{
 								font-style: italic;
@@ -1508,17 +1540,17 @@ body{
 									font-style: italic;
 								}
 								>.birthName{
-									color: grey;
+									color: var(--textMuted);
 									font-style: italic;
 								}
 							}
 							>.lifespan{
-								color: grey;
+								color: var(--textMuted);
 								font-size: .8em;
 							}
 						}
 						>.missing{
-							color: grey;
+							color: var(--textMuted);
 							display: flex;
 							flex: none;
 							flex-wrap: wrap;
@@ -1537,7 +1569,7 @@ body{
 	}
 	dialog{
 		backdrop-filter: blur(16px);
-		background: rgba(255, 255, 255, .92);
+		background: rgb(var(--surfaceRgb) / .92);
 		border: none;
 		border-radius: .75em;
 		box-shadow: 0 .5em 1.75em rgba(0, 0, 0, .12);
@@ -1579,7 +1611,7 @@ body{
 		}
 		&::backdrop{
 			backdrop-filter: blur(8px);
-			background: rgba(200, 200, 200, .3);
+			background: rgb(var(--controlRgb) / .3);
 			opacity: 0;
 			transition: display .25s allow-discrete, overlay .25s allow-discrete, opacity .25s;
 		}
@@ -1605,7 +1637,7 @@ body{
 					display: none;
 				}
 				>.fine{
-					color: grey;
+					color: var(--textMuted);
 					font-size: .8em;
 				}
 				>.warning{
@@ -1622,7 +1654,7 @@ body{
 					display: none;
 				}
 				>.arrow{
-					color: grey;
+					color: var(--textMuted);
 					font-size: .8em;
 					line-height: 1;
 					margin-left: .5em;
@@ -1638,11 +1670,11 @@ body{
 					gap: .6em;
 					padding: .3em .5em;
 					&:hover{
-						background: rgba(200, 200, 200, .3);
+						background: rgb(var(--controlRgb) / .3);
 					}
 					>.badge{
-						--ink: #808080;
-						--tint: rgba(200, 200, 200, .3);
+						--ink: var(--genderUnknown);
+						--tint: rgb(var(--controlRgb) / .3);
 						aspect-ratio: 1;
 						background: var(--tint);
 						border-radius: 50%;
@@ -1651,20 +1683,20 @@ body{
 						position: relative;
 						width: 2.2em;
 						&.male{
-							--ink: #4a76a8;
+							--ink: var(--genderMale);
 							--tint: rgba(100, 150, 220, .22);
 						}
 						&.female{
-							--ink: #b55674;
+							--ink: var(--genderFemale);
 							--tint: rgba(220, 115, 145, .22);
 						}
 						&.non-binary{
-							--ink: #7b56b0;
+							--ink: var(--genderNonBinary);
 							--tint: rgba(155, 115, 215, .22);
 						}
 						&.unknown{
-							--ink: #808080;
-							--tint: rgba(200, 200, 200, .3);
+							--ink: var(--genderUnknown);
+							--tint: rgb(var(--controlRgb) / .3);
 						}
 						&::after{
 							background: var(--ink);
@@ -1682,7 +1714,7 @@ body{
 							overflow-wrap: anywhere;
 						}
 						>.meta{
-							color: grey;
+							color: var(--textMuted);
 							font-size: .8em;
 						}
 					}
@@ -1703,7 +1735,7 @@ body{
 						flex-wrap: wrap;
 						gap: .25em;
 						>kbd{
-							background: rgba(200, 200, 200, .3);
+							background: rgb(var(--controlRgb) / .3);
 							border-radius: .75em;
 							font: inherit;
 							font-size: .8em;
@@ -1714,22 +1746,22 @@ body{
 							user-select: none;
 						}
 						>.plus{
-							color: grey;
+							color: var(--textMuted);
 							font-size: .85em;
 							margin: 0 .15em;
 							user-select: none;
 						}
 					}
 					>.label{
-						color: grey;
+						color: var(--textMuted);
 					}
 				}
 			}
 			>.notice{
-				color: grey;
+				color: var(--textMuted);
 				font-size: .8em;
 				&.warning{
-					color: darkorange;
+					color: var(--orange);
 				}
 				&:empty{
 					display: none;
@@ -1739,7 +1771,7 @@ body{
 				display: flex;
 				gap: .25em;
 				>button{
-					background: rgba(200, 200, 200, .3);
+					background: rgb(var(--controlRgb) / .3);
 					border: none;
 					border-radius: .75em;
 					cursor: pointer;
@@ -1748,18 +1780,18 @@ body{
 					font-weight: bold;
 					padding: .5em 1em;
 					&:hover{
-						background: rgba(200, 200, 200, .5);
+						background: rgb(var(--controlRgb) / .5);
 						border-radius: 1em;
 					}
 					&.selected{
-						background: rgba(200, 200, 200, .5);
-						box-shadow: inset 0 0 0 .1em black;
+						background: rgb(var(--controlRgb) / .5);
+						box-shadow: inset 0 0 0 .1em var(--text);
 					}
 				}
 			}
 			>.issue,
 			.newPersonFields>.issue{
-				color: #dc2626;
+				color: var(--red);
 				font-size: .8em;
 				font-weight: bold;
 				&:empty{
@@ -1768,7 +1800,7 @@ body{
 			}
 			>.heading,
 			.newPersonFields>.heading{
-				color: grey;
+				color: var(--textMuted);
 				font-size: .8em;
 				letter-spacing: .1em;
 				text-transform: uppercase;
@@ -1787,18 +1819,18 @@ body{
 					display: none;
 				}
 				>.choice{
-					background: rgba(200, 200, 200, .3);
+					background: rgb(var(--controlRgb) / .3);
 					border-radius: .75em;
 					cursor: pointer;
 					padding: .25em .75em;
 					user-select: none;
 					&:hover{
-						background: rgba(200, 200, 200, .5);
+						background: rgb(var(--controlRgb) / .5);
 						border-radius: 1em;
 					}
 					&.selected{
-						background: rgba(200, 200, 200, .5);
-						box-shadow: inset 0 0 0 .1em black;
+						background: rgb(var(--controlRgb) / .5);
+						box-shadow: inset 0 0 0 .1em var(--text);
 					}
 				}
 			}
@@ -1822,7 +1854,7 @@ body{
 				}
 				>.heading{
 					align-items: baseline;
-					color: grey;
+					color: var(--textMuted);
 					display: flex;
 					font-size: .8em;
 					justify-content: space-between;
@@ -1832,7 +1864,7 @@ body{
 					>.action{
 						cursor: pointer;
 						&:hover{
-							color: black;
+							color: var(--text);
 						}
 					}
 				}
@@ -1845,16 +1877,16 @@ body{
 					grid-template-columns: auto 1fr auto auto;
 					padding: .25em .5em;
 					&:hover{
-						background: rgba(200, 200, 200, .3);
+						background: rgb(var(--controlRgb) / .3);
 						>.remove{
 							opacity: 1;
 						}
 					}
 					&.selected{
-						background: rgba(200, 200, 200, .5);
+						background: rgb(var(--controlRgb) / .5);
 					}
 					&.blank{
-						color: grey;
+						color: var(--textMuted);
 					}
 					&.person{
 						grid-template-columns: 1fr auto auto;
@@ -1864,25 +1896,25 @@ body{
 						user-select: none;
 					}
 					>.meta{
-						color: grey;
+						color: var(--textMuted);
 						font-size: .8em;
 						>.confirm{
-							background: rgba(200, 200, 200, .3);
+							background: rgb(var(--controlRgb) / .3);
 							border-radius: .75em;
-							color: black;
+							color: var(--text);
 							cursor: pointer;
 							display: inline-block;
 							margin-left: .5em;
 							padding: 0 .6em;
 							user-select: none;
 							&:hover{
-								background: rgba(200, 200, 200, .5);
+								background: rgb(var(--controlRgb) / .5);
 								border-radius: 1em;
 							}
 						}
 					}
 					>.remove{
-						color: grey;
+						color: var(--textMuted);
 						font-size: .8em;
 						opacity: 0;
 						user-select: none;
@@ -1890,11 +1922,11 @@ body{
 							opacity: 1;
 						}
 						&:hover{
-							color: red;
+							color: var(--redBright);
 						}
 					}
 					>.extra{
-						color: grey;
+						color: var(--textMuted);
 						font-size: .8em;
 						grid-column: 2 / -1;
 						overflow-wrap: anywhere;
@@ -1910,7 +1942,7 @@ body{
 				overflow-y: auto;
 				overscroll-behavior: contain;
 				>.none{
-					color: grey;
+					color: var(--textMuted);
 					padding: .25em .5em;
 				}
 				>.row{
@@ -1921,11 +1953,11 @@ body{
 					gap: .6em;
 					padding: .3em .5em;
 					&:hover{
-						background: rgba(200, 200, 200, .3);
+						background: rgb(var(--controlRgb) / .3);
 					}
 					>.badge{
-						--ink: #808080;
-						--tint: rgba(200, 200, 200, .3);
+						--ink: var(--genderUnknown);
+						--tint: rgb(var(--controlRgb) / .3);
 						aspect-ratio: 1;
 						background: var(--tint);
 						border-radius: 50%;
@@ -1934,20 +1966,20 @@ body{
 						position: relative;
 						width: 2.4em;
 						&.male{
-							--ink: #4a76a8;
+							--ink: var(--genderMale);
 							--tint: rgba(100, 150, 220, .22);
 						}
 						&.female{
-							--ink: #b55674;
+							--ink: var(--genderFemale);
 							--tint: rgba(220, 115, 145, .22);
 						}
 						&.non-binary{
-							--ink: #7b56b0;
+							--ink: var(--genderNonBinary);
 							--tint: rgba(155, 115, 215, .22);
 						}
 						&.unknown{
-							--ink: #808080;
-							--tint: rgba(200, 200, 200, .3);
+							--ink: var(--genderUnknown);
+							--tint: rgb(var(--controlRgb) / .3);
 						}
 						&::after{
 							background: var(--ink);
@@ -1971,9 +2003,9 @@ body{
 								overflow-wrap: anywhere;
 							}
 							>.tag{
-								background: rgba(200, 200, 200, .3);
+								background: rgb(var(--controlRgb) / .3);
 								border-radius: .75em;
-								color: grey;
+								color: var(--textMuted);
 								flex: none;
 								font-size: .75em;
 								padding: 0 .6em;
@@ -1982,7 +2014,7 @@ body{
 							}
 						}
 						>.issue{
-							color: grey;
+							color: var(--textMuted);
 							font-size: .8em;
 							overflow-wrap: anywhere;
 						}
@@ -1992,14 +2024,14 @@ body{
 			>#openAddPlaceButton,
 			>#openAddRelationButton{
 				align-self: flex-start;
-				background: rgba(200, 200, 200, .3);
+				background: rgb(var(--controlRgb) / .3);
 				border: none;
 				border-radius: .75em;
 				cursor: pointer;
 				font: inherit;
 				padding: .35em 1em;
 				&:hover{
-					background: rgba(200, 200, 200, .5);
+					background: rgb(var(--controlRgb) / .5);
 					border-radius: 1em;
 				}
 			}
@@ -2013,7 +2045,7 @@ body{
 					display: none;
 				}
 				>.heading{
-					color: grey;
+					color: var(--textMuted);
 					font-size: .8em;
 					letter-spacing: .1em;
 					text-transform: uppercase;
@@ -2031,7 +2063,7 @@ body{
 					display: none;
 				}
 				>.heading{
-					color: grey;
+					color: var(--textMuted);
 					font-size: .8em;
 					letter-spacing: .1em;
 					text-transform: uppercase;
@@ -2053,17 +2085,17 @@ body{
 						grid-template-columns: 1fr auto auto;
 						padding: .25em .5em;
 						&:hover{
-							background: rgba(200, 200, 200, .3);
+							background: rgb(var(--controlRgb) / .3);
 							>.remove{
 								opacity: 1;
 							}
 						}
 						>.meta{
-							color: grey;
+							color: var(--textMuted);
 							font-size: .8em;
 						}
 						>.remove{
-							color: grey;
+							color: var(--textMuted);
 							font-size: .8em;
 							opacity: 0;
 							user-select: none;
@@ -2071,7 +2103,7 @@ body{
 								opacity: 1;
 							}
 							&:hover{
-								color: red;
+								color: var(--redBright);
 							}
 						}
 					}
@@ -2091,8 +2123,8 @@ body{
 				}
 				>input{
 					appearance: none;
-					background: rgba(200, 200, 200, .3);
-					border: .1em solid black;
+					background: rgb(var(--controlRgb) / .3);
+					border: .1em solid var(--text);
 					border-radius: .2em;
 					cursor: pointer;
 					height: 1.2em;
@@ -2108,7 +2140,7 @@ body{
 				}
 			}
 			.newPersonFields{
-				border-left: .15em solid rgba(200, 200, 200, .5);
+				border-left: .15em solid rgb(var(--controlRgb) / .5);
 				display: flex;
 				flex-direction: column;
 				gap: .5em;
@@ -2137,17 +2169,17 @@ body{
 					cursor: default;
 					opacity: .35;
 					&:hover{
-						background: rgba(200, 200, 200, .3);
+						background: rgb(var(--controlRgb) / .3);
 						border-radius: .75em;
-						color: grey;
+						color: var(--textMuted);
 					}
 				}
 				>.arrow{
 					align-self: flex-end;
-					background: rgba(200, 200, 200, .3);
+					background: rgb(var(--controlRgb) / .3);
 					border: none;
 					border-radius: .75em;
-					color: grey;
+					color: var(--textMuted);
 					cursor: pointer;
 					flex: none;
 					font: inherit;
@@ -2155,9 +2187,9 @@ body{
 					padding: 0;
 					width: 2em;
 					&:hover{
-						background: rgba(200, 200, 200, .5);
+						background: rgb(var(--controlRgb) / .5);
 						border-radius: 1em;
-						color: black;
+						color: var(--text);
 					}
 				}
 				>label{
@@ -2176,7 +2208,7 @@ body{
 						width: 6em;
 					}
 					>.name{
-						color: grey;
+						color: var(--textMuted);
 						font-size: .8em;
 						letter-spacing: .1em;
 						text-transform: uppercase;
@@ -2191,14 +2223,14 @@ body{
 			input,
 			select,
 			textarea{
-				background: rgba(200, 200, 200, .3);
+				background: rgb(var(--controlRgb) / .3);
 				border: none;
 				border-radius: .75em;
 				font: inherit;
 				padding: .5em 1em;
 				resize: none;
 				&:focus{
-					background: rgba(200, 200, 200, .5);
+					background: rgb(var(--controlRgb) / .5);
 					border-radius: 1em;
 				}
 				&.invalid{
@@ -2212,7 +2244,7 @@ body{
 				gap: .5em;
 				justify-content: flex-end;
 				>button{
-					background: rgba(200, 200, 200, .3);
+					background: rgb(var(--controlRgb) / .3);
 					border: none;
 					border-radius: .75em;
 					cursor: pointer;
@@ -2221,14 +2253,14 @@ body{
 					&.delete{
 						margin-right: auto;
 						&:hover{
-							color: red;
+							color: var(--redBright);
 						}
 					}
 					&.replace:hover{
-						color: red;
+						color: var(--redBright);
 					}
 					&:hover{
-						background: rgba(200, 200, 200, .5);
+						background: rgb(var(--controlRgb) / .5);
 						border-radius: 1em;
 					}
 				}
@@ -2244,7 +2276,7 @@ body{
 }
 body #profile #sourcesIsland{
 	backdrop-filter: blur(12px);
-	background: rgba(255, 255, 255, .78);
+	background: rgb(var(--surfaceRgb) / .78);
 	border-radius: 1em;
 	box-shadow: 0 .1em .4em rgba(0, 0, 0, .06);
 	box-sizing: border-box;
@@ -2257,7 +2289,7 @@ body #profile #sourcesIsland{
 		display: none;
 	}
 	>.heading{
-		color: grey;
+		color: var(--textMuted);
 		display: flex;
 		font-size: .8em;
 		gap: .5em;
@@ -2273,7 +2305,7 @@ body #profile #sourcesIsland{
 			white-space: pre-wrap;
 		}
 		>.sourceUsed{
-			color: grey;
+			color: var(--textMuted);
 			font-size: .8em;
 		}
 	}
@@ -2282,19 +2314,19 @@ body dialog form>textarea.repeat{
 	box-shadow: 0 0 0 .12em rgba(190, 80, 80, .7);
 }
 a.sourceLink{
-	color: #4a76a8;
+	color: var(--blue);
 	text-decoration: none;
 	&:hover{
 		text-decoration: underline;
 	}
 }
 .mention{
-	background: rgba(200, 200, 200, .3);
+	background: rgb(var(--controlRgb) / .3);
 	border-radius: .35em;
 	cursor: pointer;
 	padding: 0 .25em;
 	&:hover{
-		background: rgba(200, 200, 200, .55);
+		background: rgb(var(--controlRgb) / .55);
 	}
 }
 .sourceItem{
@@ -2304,13 +2336,13 @@ a.sourceLink{
 	}
 }
 .birthNameCue{
-	color: grey;
+	color: var(--textMuted);
 	font-style: italic;
 	font-weight: normal;
 	margin-left: .3em;
 }
 .lifespanCue{
-	color: grey;
+	color: var(--textMuted);
 	font-size: .85em;
 	font-style: normal;
 	font-weight: normal;
@@ -2318,10 +2350,13 @@ a.sourceLink{
 	white-space: nowrap;
 }
 .tagPill{
-	background: var(--tagBackground, rgba(200, 200, 200, .3));
+	--tagBackground: hsl(var(--tagHue) 75% 90%);
+	--tagBorder: hsl(var(--tagHue) 45% 72%);
+	--tagText: hsl(var(--tagHue) 45% 18%);
+	background: var(--tagBackground, rgb(var(--controlRgb) / .3));
 	border: .08em solid var(--tagBorder, rgba(150, 150, 150, .5));
 	border-radius: 1em;
-	color: var(--tagText, #333333);
+	color: var(--tagText, var(--text333));
 	display: inline-flex;
 	font-size: .8em;
 	gap: .35em;
@@ -2359,7 +2394,7 @@ body #profile #header{
 	}
 	>#headerAbout{
 		align-self: stretch;
-		border-left: .1em solid rgba(200, 200, 200, .5);
+		border-left: .1em solid rgb(var(--controlRgb) / .5);
 		display: flex;
 		flex: 1;
 		flex-direction: column;
@@ -2392,7 +2427,7 @@ body #profile #header{
 			}
 			>.aboutEdit{
 				border-radius: .25em;
-				color: grey;
+				color: var(--textMuted);
 				cursor: pointer;
 				flex: none;
 				font-size: .8em;
@@ -2404,8 +2439,8 @@ body #profile #header{
 					opacity: 1;
 				}
 				&:hover{
-					background: rgba(200, 200, 200, .3);
-					color: black;
+					background: rgb(var(--controlRgb) / .3);
+					color: var(--text);
 				}
 			}
 		}
@@ -2428,30 +2463,30 @@ body #profile #header{
 		}
 		>.note{
 			>a{
-				color: #4a76a8;
+				color: var(--blue);
 				text-decoration: none;
 				&:hover{
 					text-decoration: underline;
 				}
 			}
 			>.mention{
-				background: rgba(200, 200, 200, .3);
+				background: rgb(var(--controlRgb) / .3);
 				border-radius: .35em;
 				cursor: pointer;
 				padding: 0 .25em;
 				&:hover{
-					background: rgba(200, 200, 200, .55);
+					background: rgb(var(--controlRgb) / .55);
 				}
 			}
 		}
 		>.noteToggle{
-			color: grey;
+			color: var(--textMuted);
 			cursor: pointer;
 			font-size: .8em;
 			user-select: none;
 			width: fit-content;
 			&:hover{
-				color: black;
+				color: var(--text);
 			}
 		}
 	}
@@ -2491,9 +2526,9 @@ body #directory>.tagBar{
 		}
 	}
 	>.clearTag{
-		background: rgba(200, 200, 200, .3);
+		background: rgb(var(--controlRgb) / .3);
 		border-radius: 1em;
-		color: grey;
+		color: var(--textMuted);
 		cursor: pointer;
 		font-size: .8em;
 		line-height: 1.5;
@@ -2501,8 +2536,8 @@ body #directory>.tagBar{
 		user-select: none;
 		white-space: nowrap;
 		&:hover{
-			background: rgba(200, 200, 200, .5);
-			color: black;
+			background: rgb(var(--controlRgb) / .5);
+			color: var(--text);
 		}
 	}
 }
@@ -2517,7 +2552,7 @@ body dialog form>.sourceIsland>#lifeEventLinks{
 body dialog form>.mentionSuggestions.inline,
 body dialog form>.sourceIsland .mentionSuggestions.inline{
 	backdrop-filter: blur(14px);
-	background: rgba(255, 255, 255, .85);
+	background: rgb(var(--surfaceRgb) / .85);
 	border-radius: .75em;
 	box-shadow: 0 .25em .8em rgba(0, 0, 0, .12);
 	display: flex;
@@ -2539,16 +2574,16 @@ body dialog form>.sourceIsland .mentionSuggestions.inline{
 		padding: .3em .5em;
 		&:hover,
 		&.selected{
-			background: rgba(200, 200, 200, .35);
+			background: rgb(var(--controlRgb) / .35);
 		}
 		&.create{
-			color: grey;
+			color: var(--textMuted);
 		}
 		>.mentionName{
 			overflow-wrap: anywhere;
 		}
 		>.cue{
-			color: grey;
+			color: var(--textMuted);
 			flex: none;
 			font-size: .8em;
 		}
@@ -2561,26 +2596,26 @@ body dialog form>.sourceIsland textarea{
 .extra,
 #places .entry>.source{
 	>a{
-		color: #4a76a8;
+		color: var(--blue);
 		text-decoration: none;
 		&:hover{
 			text-decoration: underline;
 		}
 	}
 	>.mention{
-		background: rgba(200, 200, 200, .3);
+		background: rgb(var(--controlRgb) / .3);
 		border-radius: .35em;
 		cursor: pointer;
 		padding: 0 .25em;
 		&:hover{
-			background: rgba(200, 200, 200, .55);
+			background: rgb(var(--controlRgb) / .55);
 		}
 	}
 }
 #places .entry:has(>.source){
 	flex-wrap: wrap;
 	>.source{
-		color: grey;
+		color: var(--textMuted);
 		flex-basis: 100%;
 		font-size: .85em;
 		overflow-wrap: anywhere;
@@ -2625,11 +2660,11 @@ body dialog#personDetailsDialog{
 					padding: .2em .5em;
 					&:hover,
 					&.selected{
-						background: rgba(200, 200, 200, .3);
+						background: rgb(var(--controlRgb) / .3);
 					}
 					>.count,
 					>.createText{
-						color: grey;
+						color: var(--textMuted);
 						font-size: .8em;
 					}
 				}
@@ -2643,7 +2678,7 @@ body dialog#personDetailsDialog{
 			}
 			>.mentionSuggestions{
 				backdrop-filter: blur(14px);
-				background: rgba(255, 255, 255, .85);
+				background: rgb(var(--surfaceRgb) / .85);
 				border-radius: .75em;
 				box-shadow: 0 .25em .8em rgba(0, 0, 0, .12);
 				display: flex;
@@ -2670,16 +2705,16 @@ body dialog#personDetailsDialog{
 					padding: .3em .5em;
 					&:hover,
 					&.selected{
-						background: rgba(200, 200, 200, .35);
+						background: rgb(var(--controlRgb) / .35);
 					}
 					&.create{
-						color: grey;
+						color: var(--textMuted);
 					}
 					>.mentionName{
 						overflow-wrap: anywhere;
 					}
 					>.cue{
-						color: grey;
+						color: var(--textMuted);
 						flex: none;
 						font-size: .8em;
 					}
@@ -2690,10 +2725,10 @@ body dialog#personDetailsDialog{
 }
 .contactPill{
 	align-items: center;
-	background: rgba(200, 200, 200, .3);
+	background: rgb(var(--controlRgb) / .3);
 	border: .08em solid transparent;
 	border-radius: 1em;
-	color: #333333;
+	color: var(--text333);
 	display: inline-flex;
 	font-size: .8em;
 	gap: .35em;
@@ -2703,7 +2738,7 @@ body dialog#personDetailsDialog{
 	position: relative;
 	transition: background .15s;
 	&:hover{
-		background: rgba(200, 200, 200, .5);
+		background: rgb(var(--controlRgb) / .5);
 	}
 	&.clickable{
 		cursor: pointer;
@@ -2713,7 +2748,7 @@ body dialog#personDetailsDialog{
 		background: none;
 		border-color: rgba(150, 150, 150, .6);
 		border-style: dashed;
-		color: grey;
+		color: var(--textMuted);
 	}
 	>.contactLink{
 		align-items: center;
@@ -2753,7 +2788,7 @@ body dialog#personDetailsDialog{
 		}
 	}
 	.prefix{
-		color: grey;
+		color: var(--textMuted);
 		flex: none;
 		&:after{
 			content: '\00b7';
@@ -2792,19 +2827,19 @@ body #profile #header>#headerAbout>.contacts{
 	flex-wrap: wrap;
 	gap: .35em;
 	>.pastToggle{
-		color: grey;
+		color: var(--textMuted);
 		cursor: pointer;
 		font-size: .8em;
 		padding: 0 .35em;
 		user-select: none;
 		&:hover{
-			color: black;
+			color: var(--text);
 		}
 	}
 }
 body #toolbar #results>.result>.contactMatch{
 	align-items: center;
-	color: grey;
+	color: var(--textMuted);
 	display: flex;
 	font-size: .8em;
 	gap: .35em;
@@ -2855,7 +2890,7 @@ body dialog#personDetailsDialog{
 					width: auto;
 					&:hover,
 					&:focus{
-						background-color: rgba(200, 200, 200, .5);
+						background-color: rgb(var(--controlRgb) / .5);
 					}
 				}
 				>input.value{
@@ -2863,7 +2898,7 @@ body dialog#personDetailsDialog{
 					min-width: 0;
 				}
 				>.remove{
-					color: grey;
+					color: var(--textMuted);
 					cursor: pointer;
 					flex: none;
 					opacity: .55;
@@ -2886,7 +2921,7 @@ body dialog#personDetailsDialog{
 				}
 				>label.past{
 					align-items: center;
-					color: grey;
+					color: var(--textMuted);
 					cursor: pointer;
 					display: flex;
 					flex: none;
@@ -2895,8 +2930,8 @@ body dialog#personDetailsDialog{
 					user-select: none;
 					>input{
 						appearance: none;
-						background: rgba(200, 200, 200, .3);
-						border: .1em solid black;
+						background: rgb(var(--controlRgb) / .3);
+						border: .1em solid var(--text);
 						border-radius: .2em;
 						cursor: pointer;
 						height: 1.2em;
@@ -2917,7 +2952,7 @@ body #directory>.constellation{
 	gap: .5em;
 	margin-bottom: 1em;
 	>.scroller{
-		background: rgba(200, 200, 200, .12);
+		background: rgb(var(--controlRgb) / .12);
 		border-radius: .75em;
 		display: flex;
 		overflow-x: auto;
@@ -2928,7 +2963,7 @@ body #directory>.constellation{
 		}
 		>canvas#constellationAxis{
 			backdrop-filter: blur(6px);
-			background: rgba(255, 255, 255, .72);
+			background: rgb(var(--surfaceRgb) / .72);
 			box-shadow: .06em 0 0 rgba(150, 150, 150, .3);
 			left: 0;
 			position: sticky;
@@ -2937,33 +2972,33 @@ body #directory>.constellation{
 	}
 	>.status{
 		align-items: center;
-		color: grey;
+		color: var(--textMuted);
 		display: flex;
 		flex-wrap: wrap;
 		font-size: .8em;
 		gap: .5em;
 		>.filter{
-			color: black;
+			color: var(--text);
 			font-weight: bold;
 		}
 		>.clearTree{
-			background: rgba(200, 200, 200, .3);
+			background: rgb(var(--controlRgb) / .3);
 			border-radius: 1em;
-			color: grey;
+			color: var(--textMuted);
 			cursor: pointer;
 			line-height: 1.5;
 			padding: 0 .7em;
 			user-select: none;
 			white-space: nowrap;
 			&:hover{
-				background: rgba(200, 200, 200, .5);
-				color: black;
+				background: rgb(var(--controlRgb) / .5);
+				color: var(--text);
 			}
 		}
 	}
 }
 body #directory>.groups>.noMatch{
-	color: grey;
+	color: var(--textMuted);
 	padding: .5em 0;
 }
 body:has(#directory:not([hidden])){
@@ -2992,7 +3027,7 @@ body #directory:not([hidden]){
 	}
 }
 body #profile #header #lifespan>.causeOfDeath{
-	color: grey;
+	color: var(--textMuted);
 	cursor: pointer;
 	font-size: .8em;
 	grid-column: 1 / -1;
@@ -3003,11 +3038,11 @@ body #profile #header #lifespan>.causeOfDeath{
 	white-space: normal;
 	width: 0;
 	&:hover{
-		color: black;
+		color: var(--text);
 	}
 }
 body #toolbar #results>.result>.causeMatch{
-	color: grey;
+	color: var(--textMuted);
 	font-size: .8em;
 	grid-column: 1 / -1;
 	overflow: hidden;
@@ -3072,7 +3107,7 @@ body #toolbar #treeButton{
 	z-index: 1;
 	>.pill{
 		backdrop-filter: blur(12px);
-		background: rgba(255, 255, 255, .78);
+		background: rgb(var(--surfaceRgb) / .78);
 		border-radius: .75em;
 		box-shadow: 0 .1em .4em rgba(0, 0, 0, .06);
 		display: flex;
@@ -3081,7 +3116,7 @@ body #toolbar #treeButton{
 		position: absolute;
 		top: 0;
 		>.icon{
-			color: grey;
+			color: var(--textMuted);
 			&:before,
 			&:after{
 				display: none;
@@ -3107,7 +3142,7 @@ body #toolbar #treeButton{
 		animation: none;
 		z-index: 3;
 		>.pill{
-			background: rgba(255, 255, 255, .95);
+			background: rgb(var(--surfaceRgb) / .95);
 			border-radius: 1em;
 			>.label{
 				opacity: 1;
@@ -3121,7 +3156,7 @@ body dialog#placeConnectionsDialog{
 	form{
 		>.placeBreadcrumb{
 			align-items: center;
-			color: grey;
+			color: var(--textMuted);
 			display: flex;
 			flex-wrap: wrap;
 			font-size: .85em;
@@ -3135,12 +3170,12 @@ body dialog#placeConnectionsDialog{
 				&:not(.current){
 					cursor: pointer;
 					&:hover{
-						background: rgba(200, 200, 200, .3);
-						color: black;
+						background: rgb(var(--controlRgb) / .3);
+						color: var(--text);
 					}
 				}
 				&.current{
-					color: black;
+					color: var(--text);
 				}
 			}
 			>.separator{
@@ -3152,7 +3187,7 @@ body dialog#placeConnectionsDialog{
 				display: none;
 			}
 			>.sectionHeading{
-				color: grey;
+				color: var(--textMuted);
 				font-size: .8em;
 				letter-spacing: .1em;
 				margin-top: .35em;
@@ -3174,11 +3209,11 @@ body dialog#placeConnectionsDialog{
 				padding: .25em .5em .25em calc(.5em + var(--depth, 0) * 1.1em);
 				user-select: none;
 				&:hover{
-					background: rgba(200, 200, 200, .3);
+					background: rgb(var(--controlRgb) / .3);
 				}
 				>.caret{
 					border-bottom: .3em solid transparent;
-					border-left: .4em solid grey;
+					border-left: .4em solid var(--textMuted);
 					border-top: .3em solid transparent;
 					flex: none;
 					height: 0;
@@ -3196,7 +3231,7 @@ body dialog#placeConnectionsDialog{
 				}
 				>.count,
 				>.open{
-					color: grey;
+					color: var(--textMuted);
 					flex: none;
 					font-size: .8em;
 				}
@@ -3204,8 +3239,8 @@ body dialog#placeConnectionsDialog{
 					border-radius: .35em;
 					padding: 0 .25em;
 					&:hover{
-						background: rgba(200, 200, 200, .45);
-						color: black;
+						background: rgb(var(--controlRgb) / .45);
+						color: var(--text);
 					}
 				}
 			}
@@ -3227,8 +3262,8 @@ body dialog#placeConnectionsDialog{
 				}
 				>input{
 					appearance: none;
-					background: rgba(200, 200, 200, .3);
-					border: .1em solid black;
+					background: rgb(var(--controlRgb) / .3);
+					border: .1em solid var(--text);
 					border-radius: .2em;
 					cursor: pointer;
 					flex: none;
@@ -3241,14 +3276,14 @@ body dialog#placeConnectionsDialog{
 				}
 			}
 			>.preview{
-				color: grey;
+				color: var(--textMuted);
 				font-size: .8em;
 				&:empty{
 					display: none;
 				}
 			}
 			>.issue{
-				color: #dc2626;
+				color: var(--red);
 				font-size: .8em;
 				font-weight: bold;
 				&:empty{
@@ -3261,14 +3296,14 @@ body dialog#placeConnectionsDialog{
 				gap: .5em;
 				justify-content: flex-end;
 				>button{
-					background: rgba(200, 200, 200, .3);
+					background: rgb(var(--controlRgb) / .3);
 					border: none;
 					border-radius: .75em;
 					cursor: pointer;
 					font: inherit;
 					padding: .5em 1em;
 					&:hover{
-						background: rgba(200, 200, 200, .5);
+						background: rgb(var(--controlRgb) / .5);
 						border-radius: 1em;
 					}
 				}
@@ -3300,18 +3335,18 @@ body dialog#mapDialog{
 			flex-wrap: wrap;
 			gap: .25em;
 			>.choice{
-				background: rgba(200, 200, 200, .3);
+				background: rgb(var(--controlRgb) / .3);
 				border-radius: .75em;
 				cursor: pointer;
 				padding: .25em .75em;
 				user-select: none;
 				&:hover{
-					background: rgba(200, 200, 200, .5);
+					background: rgb(var(--controlRgb) / .5);
 					border-radius: 1em;
 				}
 				&.selected{
-					background: rgba(200, 200, 200, .5);
-					box-shadow: inset 0 0 0 .1em black;
+					background: rgb(var(--controlRgb) / .5);
+					box-shadow: inset 0 0 0 .1em var(--text);
 				}
 			}
 		}
@@ -3325,7 +3360,7 @@ body dialog#mapDialog{
 			max-width: 14em;
 			padding: .25em 2.25em .25em .9em;
 			&:hover{
-				background-color: rgba(200, 200, 200, .5);
+				background-color: rgb(var(--controlRgb) / .5);
 			}
 			&:disabled{
 				cursor: not-allowed;
@@ -3333,14 +3368,14 @@ body dialog#mapDialog{
 			}
 		}
 		>button{
-			background: rgba(200, 200, 200, .3);
+			background: rgb(var(--controlRgb) / .3);
 			border: none;
 			border-radius: .75em;
 			cursor: pointer;
 			font: inherit;
 			padding: .25em .9em;
 			&:hover{
-				background: rgba(200, 200, 200, .5);
+				background: rgb(var(--controlRgb) / .5);
 				border-radius: 1em;
 			}
 			&.close{
@@ -3349,9 +3384,9 @@ body dialog#mapDialog{
 		}
 		>.mapProgress{
 			align-items: center;
-			background: rgba(200, 200, 200, .3);
+			background: rgb(var(--controlRgb) / .3);
 			border-radius: 1em;
-			color: grey;
+			color: var(--textMuted);
 			display: inline-flex;
 			font-size: .8em;
 			gap: .6em;
@@ -3367,7 +3402,7 @@ body dialog#mapDialog{
 				white-space: nowrap;
 			}
 			>.stop{
-				color: black;
+				color: var(--text);
 				cursor: pointer;
 				flex: none;
 				user-select: none;
@@ -3379,9 +3414,9 @@ body dialog#mapDialog{
 	}
 	>.mapNotice{
 		align-items: center;
-		background: rgba(200, 200, 200, .3);
+		background: rgb(var(--controlRgb) / .3);
 		border-radius: .75em;
-		color: #444444;
+		color: var(--text444);
 		display: flex;
 		flex: none;
 		font-size: .85em;
@@ -3405,7 +3440,7 @@ body dialog#mapDialog{
 		overflow: hidden;
 		position: relative;
 		>#mapCanvas{
-			background: rgba(200, 200, 200, .25);
+			background: rgb(var(--controlRgb) / .25);
 			height: 100%;
 			width: 100%;
 			&.placingPin{
@@ -3418,7 +3453,7 @@ body dialog#mapDialog{
 		}
 		>.mapLegend{
 			backdrop-filter: blur(12px);
-			background: rgba(255, 255, 255, .85);
+			background: rgb(var(--surfaceRgb) / .85);
 			border-radius: .75em;
 			bottom: 1.6em;
 			box-shadow: 0 .1em .4em rgba(0, 0, 0, .1);
@@ -3445,10 +3480,10 @@ body dialog#mapDialog{
 				gap: .5em;
 				padding: .15em .4em;
 				&:hover{
-					background: rgba(200, 200, 200, .35);
+					background: rgb(var(--controlRgb) / .35);
 				}
 				&.unmapped{
-					color: grey;
+					color: var(--textMuted);
 					cursor: default;
 					&:hover{
 						background: none;
@@ -3485,12 +3520,12 @@ body dialog#mapDialog{
 	.mapPin{
 		align-items: center;
 		backdrop-filter: blur(6px);
-		background: rgba(255, 255, 255, .92);
+		background: rgb(var(--surfaceRgb) / .92);
 		border: .15em solid #4a76a8;
 		border-radius: 50%;
 		box-shadow: 0 .1em .4em rgba(0, 0, 0, .25);
 		box-sizing: border-box;
-		color: #2f5276;
+		color: var(--blueDeep);
 		display: flex;
 		font-family: inherit;
 		font-size: 12px;
@@ -3518,13 +3553,13 @@ body dialog#mapDialog{
 	.mapPopup{
 		.leaflet-popup-content-wrapper{
 			backdrop-filter: blur(14px);
-			background: rgba(255, 255, 255, .9);
+			background: rgb(var(--surfaceRgb) / .9);
 			border-radius: .75em;
 			box-shadow: 0 .25em .8em rgba(0, 0, 0, .15);
 			color: inherit;
 		}
 		.leaflet-popup-tip{
-			background: rgba(255, 255, 255, .9);
+			background: rgb(var(--surfaceRgb) / .9);
 		}
 		.leaflet-popup-content{
 			font: inherit;
@@ -3545,7 +3580,7 @@ body dialog#mapDialog{
 			overflow-wrap: anywhere;
 		}
 		>.mapPopupNote{
-			color: grey;
+			color: var(--textMuted);
 			font-size: .8em;
 		}
 		>.mapPopupRows{
@@ -3557,7 +3592,7 @@ body dialog#mapDialog{
 			overscroll-behavior: contain;
 		}
 		>.mapPopupActions{
-			color: #4a76a8;
+			color: var(--blue);
 			display: flex;
 			flex-wrap: wrap;
 			font-size: .85em;
@@ -3586,18 +3621,19 @@ body dialog#mapDialog{
 			}
 		}
 		>.what{
-			color: grey;
+			color: var(--textMuted);
 			flex: none;
 			font-size: .85em;
 			text-align: right;
 		}
 	}
 	.mapPopupMore{
-		color: grey;
+		color: var(--textMuted);
 		font-size: .85em;
 	}
 }
-body #toolbar #printButton{
+body #toolbar #printButton,
+body #toolbar #themeButton{
 	animation: toolbarButtonRelease .5s;
 	aspect-ratio: 1;
 	backdrop-filter: none;
@@ -3610,7 +3646,7 @@ body #toolbar #printButton{
 	z-index: 1;
 	>.pill{
 		backdrop-filter: blur(12px);
-		background: rgba(255, 255, 255, .78);
+		background: rgb(var(--surfaceRgb) / .78);
 		border-radius: .75em;
 		box-shadow: 0 .1em .4em rgba(0, 0, 0, .06);
 		display: flex;
@@ -3627,7 +3663,7 @@ body #toolbar #printButton{
 			width: 0;
 		}
 		>.icon{
-			color: grey;
+			color: var(--textMuted);
 			&:before,
 			&:after{
 				display: none;
@@ -3645,7 +3681,7 @@ body #toolbar #printButton{
 		animation: none;
 		z-index: 3;
 		>.pill{
-			background: rgba(255, 255, 255, .95);
+			background: rgb(var(--surfaceRgb) / .95);
 			border-radius: 1em;
 			>.label{
 				opacity: 1;
@@ -3668,13 +3704,13 @@ body dialog#printDialog{
 				display: flex;
 				gap: .5em;
 				&.unavailable{
-					color: grey;
+					color: var(--textMuted);
 					cursor: not-allowed;
 				}
 				>input{
 					appearance: none;
-					background: rgba(200, 200, 200, .3);
-					border: .1em solid black;
+					background: rgb(var(--controlRgb) / .3);
+					border: .1em solid var(--text);
 					border-radius: .2em;
 					cursor: pointer;
 					flex: none;
@@ -3702,7 +3738,7 @@ body dialog#printDialog{
 					padding: .4em 2.75em .4em .9em;
 					width: auto;
 					&:hover{
-						background-color: rgba(200, 200, 200, .5);
+						background-color: rgb(var(--controlRgb) / .5);
 					}
 					&:disabled{
 						cursor: not-allowed;
@@ -3716,7 +3752,7 @@ body dialog#printDialog{
 #printDossier{
 	display: none;
 	.birthNameCue{
-		color: #666666;
+		color: var(--text666);
 		font-size: .9em;
 		font-style: italic;
 		font-weight: normal;
@@ -3738,7 +3774,7 @@ body dialog#printDialog{
 	}
 	body.dossierReady>#printDossier{
 		-webkit-print-color-adjust: exact;
-		color: #111111;
+		color: var(--text111);
 		display: block;
 		font-size: 10.5pt;
 		line-height: 1.4;
@@ -3747,7 +3783,7 @@ body dialog#printDialog{
 			font-size: .85em;
 		}
 		.reference{
-			color: #666666;
+			color: var(--text666);
 			font-size: .7em;
 			margin-left: .15em;
 			white-space: nowrap;
@@ -3763,8 +3799,8 @@ body dialog#printDialog{
 			gap: 5mm;
 			padding-bottom: 4mm;
 			>.silhouette{
-				--ink: #808080;
-				--tint: rgba(200, 200, 200, .3);
+				--ink: var(--genderUnknown);
+				--tint: rgb(var(--controlRgb) / .3);
 				aspect-ratio: 1;
 				background: var(--tint);
 				border-radius: 50%;
@@ -3773,15 +3809,15 @@ body dialog#printDialog{
 				position: relative;
 				width: 22mm;
 				&.male{
-					--ink: #4a76a8;
+					--ink: var(--genderMale);
 					--tint: rgba(100, 150, 220, .22);
 				}
 				&.female{
-					--ink: #b55674;
+					--ink: var(--genderFemale);
 					--tint: rgba(220, 115, 145, .22);
 				}
 				&.non-binary{
-					--ink: #7b56b0;
+					--ink: var(--genderNonBinary);
 					--tint: rgba(155, 115, 215, .22);
 				}
 				&::after{
@@ -3805,12 +3841,12 @@ body dialog#printDialog{
 					}
 				}
 				>.dates{
-					color: #444444;
+					color: var(--text444);
 					display: flex;
 					flex-wrap: wrap;
 					gap: 0 4mm;
 					>.age{
-						color: #777777;
+						color: var(--text777);
 					}
 				}
 				>.tags{
@@ -3819,7 +3855,7 @@ body dialog#printDialog{
 					gap: 1.5mm;
 				}
 				>.causeOfDeath{
-					color: #555555;
+					color: var(--text555);
 					font-size: 9.5pt;
 					overflow-wrap: anywhere;
 				}
@@ -3830,7 +3866,7 @@ body dialog#printDialog{
 					margin-top: 1mm;
 					>.contactHeading{
 						border-bottom: .2mm solid #cccccc;
-						color: #777777;
+						color: var(--text777);
 						font-size: 8pt;
 						grid-column: 1 / -1;
 						letter-spacing: .12em;
@@ -3839,7 +3875,7 @@ body dialog#printDialog{
 						text-transform: uppercase;
 					}
 					>.contactLabel{
-						color: #777777;
+						color: var(--text777);
 						font-size: 9pt;
 					}
 					>.contactValue{
@@ -3856,7 +3892,7 @@ body dialog#printDialog{
 			>h2{
 				border-bottom: .2mm solid #cccccc;
 				break-after: avoid;
-				color: #777777;
+				color: var(--text777);
 				font-size: 8.5pt;
 				font-weight: normal;
 				letter-spacing: .12em;
@@ -3884,19 +3920,19 @@ body dialog#printDialog{
 						font-weight: 600;
 					}
 					>.kind{
-						color: #777777;
+						color: var(--text777);
 						flex: none;
 						font-size: 9pt;
 						width: 16mm;
 					}
 					>.years,
 					>.detail{
-						color: #555555;
+						color: var(--text555);
 						font-size: 9.5pt;
 					}
 				}
 				>.itemNote{
-					color: #444444;
+					color: var(--text444);
 					font-size: 9.5pt;
 					margin-left: 3mm;
 					overflow-wrap: anywhere;
@@ -3907,7 +3943,7 @@ body dialog#printDialog{
 				margin-bottom: 3mm;
 				>h3{
 					break-after: avoid;
-					color: #555555;
+					color: var(--text555);
 					font-size: 9.5pt;
 					font-weight: 600;
 					margin: 0 0 1mm;
@@ -3921,26 +3957,26 @@ body dialog#printDialog{
 				gap: 0 3mm;
 				grid-template-columns: 4mm 42mm 1fr;
 				>.marker{
-					color: #999999;
+					color: var(--text999);
 					text-align: center;
 				}
 				&.significant>.marker{
-					color: #111111;
+					color: var(--text111);
 				}
 				>.when{
-					color: #555555;
+					color: var(--text555);
 					font-size: 9.5pt;
 				}
 				>.description>.itemNote{
-					color: #444444;
+					color: var(--text444);
 					font-size: 9.5pt;
 					overflow-wrap: anywhere;
 					white-space: pre-wrap;
 				}
 			}
 			.bar{
-				--ink: #808080;
-				--tint: rgba(200, 200, 200, .55);
+				--ink: var(--genderUnknown);
+				--tint: rgb(var(--controlRgb) / .55);
 				-webkit-print-color-adjust: exact;
 				background: var(--tint);
 				border: .3mm solid var(--ink);
@@ -3951,15 +3987,15 @@ body dialog#printDialog{
 				top: 50%;
 				translate: 0 -50%;
 				&.male{
-					--ink: #4a76a8;
+					--ink: var(--genderMale);
 					--tint: rgba(100, 150, 220, .35);
 				}
 				&.female{
-					--ink: #b55674;
+					--ink: var(--genderFemale);
 					--tint: rgba(220, 115, 145, .35);
 				}
 				&.non-binary{
-					--ink: #7b56b0;
+					--ink: var(--genderNonBinary);
 					--tint: rgba(155, 115, 215, .35);
 				}
 				&.active{
@@ -3993,7 +4029,7 @@ body dialog#printDialog{
 							min-height: 0;
 						}
 						>.chart>.yearLabel{
-							color: #777777;
+							color: var(--text777);
 							font-size: 8pt;
 							position: absolute;
 							translate: -50% 0;
@@ -4007,9 +4043,9 @@ body dialog#printDialog{
 						min-height: 7mm;
 						position: relative;
 						>.years.inside{
-							background: rgba(255, 255, 255, .85);
+							background: rgb(var(--surfaceRgb) / .85);
 							border-radius: .6mm;
-							color: #111111;
+							color: var(--text111);
 							padding: 0 .8mm;
 							z-index: 1;
 						}
@@ -4021,7 +4057,7 @@ body dialog#printDialog{
 							width: .2mm;
 						}
 						>.years{
-							color: #555555;
+							color: var(--text555);
 							font-size: 8pt;
 							position: absolute;
 							top: 50%;
@@ -4062,11 +4098,11 @@ body dialog#printDialog{
 						top: 50%;
 						translate: -50% -50%;
 						&.star{
-							color: #111111;
+							color: var(--text111);
 							font-size: 10pt;
 							line-height: 1;
 							&:not(.own){
-								color: #999999;
+								color: var(--text999);
 							}
 						}
 						&.minor{
@@ -4081,7 +4117,7 @@ body dialog#printDialog{
 					}
 				}
 				>.ends{
-					color: #666666;
+					color: var(--text666);
 					display: flex;
 					font-size: 8pt;
 					justify-content: space-between;
@@ -4097,7 +4133,7 @@ body dialog#printDialog{
 				font-size: 9pt;
 				gap: 2mm;
 				>.number{
-					color: #666666;
+					color: var(--text666);
 					flex: none;
 					min-width: 8mm;
 				}
@@ -4108,7 +4144,7 @@ body dialog#printDialog{
 		}
 		>.stamp{
 			bottom: 0;
-			color: #999999;
+			color: var(--text999);
 			font-size: 8pt;
 			left: 0;
 			position: fixed;
@@ -4133,7 +4169,7 @@ body #profile #header{
 		z-index: 1;
 		>#editButton{
 			background: transparent;
-			border: .1em solid rgba(200, 200, 200, .8);
+			border: .1em solid rgb(var(--controlRgb) / .8);
 			border-radius: 1em;
 			color: #808080;
 			cursor: pointer;
@@ -4142,8 +4178,8 @@ body #profile #header{
 			padding: .2em .9em;
 			&:hover,
 			&:focus-visible{
-				border-color: black;
-				color: black;
+				border-color: var(--text);
+				color: var(--text);
 			}
 			&[hidden]{
 				display: none;
@@ -4157,8 +4193,8 @@ body #profile #header{
 				display: none;
 			}
 			>input{
-				background: rgba(200, 200, 200, .2);
-				border: .1em solid rgba(200, 200, 200, .8);
+				background: rgb(var(--controlRgb) / .2);
+				border: .1em solid rgb(var(--controlRgb) / .8);
 				border-radius: 1em;
 				font: inherit;
 				font-size: .8em;
@@ -4166,14 +4202,14 @@ body #profile #header{
 				padding: .25em .9em;
 				width: 18em;
 				&:focus{
-					border-color: black;
+					border-color: var(--text);
 				}
 			}
 			>button{
-				background: black;
+				background: var(--text);
 				border: none;
 				border-radius: 1em;
-				color: white;
+				color: var(--textOnStrong);
 				cursor: pointer;
 				font: inherit;
 				font-size: .8em;
@@ -4229,7 +4265,7 @@ body dialog:is(#nameDialog, #dateDialog, #genderDialog, #relationsDialog, #place
 		>.dataIsland,
 		>.sourceIsland{
 			backdrop-filter: blur(16px);
-			background: rgba(255, 255, 255, .92);
+			background: rgb(var(--surfaceRgb) / .92);
 			border-radius: .75em;
 			box-shadow: 0 .5em 1.75em rgba(0, 0, 0, .12);
 			padding: 1em;
@@ -4249,7 +4285,7 @@ body dialog:is(#nameDialog, #dateDialog, #genderDialog, #relationsDialog, #place
 			max-height: calc(100dvh - 2em);
 			width: min(22em, calc(100vw - 2em));
 			>.heading{
-				color: grey;
+				color: var(--textMuted);
 				font-size: .8em;
 				letter-spacing: .1em;
 				text-transform: uppercase;
@@ -4268,10 +4304,10 @@ body dialog:is(#nameDialog, #dateDialog, #genderDialog, #relationsDialog, #place
 					min-width: 0;
 				}
 				>.sessionSourceButton{
-					background: black;
+					background: var(--text);
 					border: none;
 					border-radius: .75em;
-					color: white;
+					color: var(--textOnStrong);
 					cursor: pointer;
 					flex: none;
 					font: inherit;
@@ -4284,8 +4320,8 @@ body dialog:is(#nameDialog, #dateDialog, #genderDialog, #relationsDialog, #place
 						background: #333;
 					}
 					&:disabled{
-						background: rgba(200, 200, 200, .5);
-						color: grey;
+						background: rgb(var(--controlRgb) / .5);
+						color: var(--textMuted);
 						cursor: not-allowed;
 					}
 				}
@@ -4310,7 +4346,7 @@ body dialog:is(#nameDialog, #dateDialog, #genderDialog, #relationsDialog, #place
 					padding: .35em .5em;
 					&:hover,
 					&:focus-within{
-						background: rgba(200, 200, 200, .3);
+						background: rgb(var(--controlRgb) / .3);
 					}
 					>.body{
 						display: flex;
@@ -4318,7 +4354,7 @@ body dialog:is(#nameDialog, #dateDialog, #genderDialog, #relationsDialog, #place
 						flex-direction: column;
 						min-width: 0;
 						>.title{
-							color: black;
+							color: var(--text);
 							font-size: .95em;
 							overflow: hidden;
 							text-overflow: ellipsis;
@@ -4332,14 +4368,14 @@ body dialog:is(#nameDialog, #dateDialog, #genderDialog, #relationsDialog, #place
 							}
 						}
 						>a.title{
-							color: #4a76a8;
+							color: var(--blue);
 							text-decoration: none;
 							&:hover{
 								text-decoration: underline;
 							}
 						}
 						>.full{
-							color: grey;
+							color: var(--textMuted);
 							font-size: .75em;
 							overflow: hidden;
 							text-overflow: ellipsis;
@@ -4347,10 +4383,10 @@ body dialog:is(#nameDialog, #dateDialog, #genderDialog, #relationsDialog, #place
 						}
 					}
 					>.edit{
-						background: rgba(200, 200, 200, .5);
+						background: rgb(var(--controlRgb) / .5);
 						border: none;
 						border-radius: .75em;
-						color: black;
+						color: var(--text);
 						cursor: pointer;
 						flex: none;
 						font: inherit;
@@ -4358,7 +4394,7 @@ body dialog:is(#nameDialog, #dateDialog, #genderDialog, #relationsDialog, #place
 						opacity: 0;
 						padding: .25em .7em;
 						&:hover{
-							background: rgba(200, 200, 200, .8);
+							background: rgb(var(--controlRgb) / .8);
 						}
 					}
 					&:hover>.edit,
@@ -4403,7 +4439,7 @@ body dialog:is(#nameDialog, #dateDialog, #genderDialog, #relationsDialog, #place
 	}
 }
 body dialog#treeDialog{
-	background: rgba(255, 255, 255, .8);
+	background: rgb(var(--surfaceRgb) / .8);
 	height: calc(100dvh - 2em);
 	overflow: hidden;
 	width: min(80em, calc(100vw - 2em));
@@ -4423,7 +4459,7 @@ body dialog#treeDialog{
 			margin-right: .25em;
 		}
 		>button{
-			background: rgba(200, 200, 200, .3);
+			background: rgb(var(--controlRgb) / .3);
 			border: none;
 			border-radius: .75em;
 			cursor: pointer;
@@ -4431,7 +4467,7 @@ body dialog#treeDialog{
 			padding: .25em .9em;
 			user-select: none;
 			&:hover{
-				background: rgba(200, 200, 200, .5);
+				background: rgb(var(--controlRgb) / .5);
 				border-radius: 1em;
 			}
 			&.close{
@@ -4442,7 +4478,7 @@ body dialog#treeDialog{
 			}
 		}
 		>.hint{
-			color: grey;
+			color: var(--textMuted);
 			font-size: .8em;
 		}
 	}
@@ -4452,9 +4488,9 @@ body dialog#treeDialog{
 		min-height: 0;
 		position: relative;
 		>.treeViewport{
-			background: rgba(255, 255, 255, .55);
+			background: rgb(var(--surfaceRgb) / .55);
 			border-radius: .75em;
-			box-shadow: inset 0 0 0 .1em rgba(200, 200, 200, .45);
+			box-shadow: inset 0 0 0 .1em rgb(var(--controlRgb) / .45);
 			flex: 1;
 			min-width: 0;
 			overflow: auto;
@@ -4540,7 +4576,7 @@ body dialog#treeDialog{
 				}
 				.treeEmptyDivision{
 					align-items: center;
-					color: grey;
+					color: var(--textMuted);
 					display: flex;
 					flex: none;
 					font-size: .85em;
@@ -4548,13 +4584,13 @@ body dialog#treeDialog{
 					justify-content: center;
 				}
 				.treeEmpty{
-					color: grey;
+					color: var(--textMuted);
 					max-width: 24em;
 					text-align: center;
 				}
 				.treeCard{
 					align-items: center;
-					background: rgba(255, 255, 255, .95);
+					background: rgb(var(--surfaceRgb) / .95);
 					border-radius: .75em;
 					box-shadow: 0 .1em .4em rgba(0, 0, 0, .08);
 					cursor: pointer;
@@ -4568,15 +4604,15 @@ body dialog#treeDialog{
 					z-index: 1;
 					&:hover,
 					&:focus-visible{
-						background: white;
+						background: var(--surface);
 						border-radius: 1em;
 						box-shadow: 0 .15em .6em rgba(0, 0, 0, .14);
 					}
 					&.focus{
-						box-shadow: 0 0 0 .14em black, 0 .3em 1em rgba(0, 0, 0, .15);
+						box-shadow: 0 0 0 .14em var(--text), 0 .3em 1em rgba(0, 0, 0, .15);
 					}
 					&.wing{
-						background: rgba(246, 246, 246, .95);
+						background: rgb(var(--wingRgb) / .95);
 						border-radius: 0 .75em .75em 0;
 						font-size: .9em;
 						margin-left: -.6em;
@@ -4585,7 +4621,7 @@ body dialog#treeDialog{
 						z-index: 0;
 						&:hover,
 						&:focus-visible{
-							background: white;
+							background: var(--surface);
 							border-radius: 0 1em 1em 0;
 						}
 						&.separated{
@@ -4593,8 +4629,8 @@ body dialog#treeDialog{
 						}
 					}
 					>.badge{
-						--ink: #808080;
-						--tint: rgba(200, 200, 200, .3);
+						--ink: var(--genderUnknown);
+						--tint: rgb(var(--controlRgb) / .3);
 						aspect-ratio: 1;
 						background: var(--tint);
 						border-radius: 50%;
@@ -4603,15 +4639,15 @@ body dialog#treeDialog{
 						position: relative;
 						width: 2.4em;
 						&.male{
-							--ink: #4a76a8;
+							--ink: var(--genderMale);
 							--tint: rgba(100, 150, 220, .22);
 						}
 						&.female{
-							--ink: #b55674;
+							--ink: var(--genderFemale);
 							--tint: rgba(220, 115, 145, .22);
 						}
 						&.non-binary{
-							--ink: #7b56b0;
+							--ink: var(--genderNonBinary);
 							--tint: rgba(155, 115, 215, .22);
 						}
 						&::after{
@@ -4630,7 +4666,7 @@ body dialog#treeDialog{
 						gap: .15em;
 						min-width: 0;
 						>.union{
-							color: grey;
+							color: var(--textMuted);
 							font-size: .75em;
 						}
 						>.name{
@@ -4643,31 +4679,31 @@ body dialog#treeDialog{
 								font-style: italic;
 							}
 							>.birthName{
-								color: grey;
+								color: var(--textMuted);
 								font-size: .85em;
 								font-style: italic;
 								font-weight: normal;
 							}
 						}
 						>.lifespan{
-							color: grey;
+							color: var(--textMuted);
 							font-size: .85em;
 							&:empty{
 								display: none;
 							}
 						}
 						>.rolePill{
-							background: rgba(200, 200, 200, .35);
+							background: rgb(var(--controlRgb) / .35);
 							border-radius: 1em;
 							font-size: .7em;
 							padding: 0 .7em;
 							&.focus{
-								background: black;
-								color: white;
+								background: var(--text);
+								color: var(--textOnStrong);
 							}
 						}
 						>.cue{
-							color: grey;
+							color: var(--textMuted);
 							font-size: .7em;
 						}
 					}
@@ -4675,11 +4711,11 @@ body dialog#treeDialog{
 			}
 		}
 		>.treeScrollHint{
-			background: rgba(255, 255, 255, .92);
+			background: rgb(var(--surfaceRgb) / .92);
 			border-radius: 1em;
 			bottom: .75em;
 			box-shadow: 0 .1em .4em rgba(0, 0, 0, .1);
-			color: grey;
+			color: var(--textMuted);
 			font-size: .8em;
 			left: 50%;
 			padding: .25em .9em;
@@ -4694,7 +4730,7 @@ body dialog#treeDialog{
 	}
 }
 .sourceAddedAt{
-	color: grey;
+	color: var(--textMuted);
 	display: block;
 	font-size: .75em;
 	opacity: .8;
@@ -4706,5 +4742,108 @@ body dialog#treeDialog{
 	0%,
 	100%{
 		z-index: 2;
+	}
+}
+
+/* the dark theme, a cool deep slate, it is for screens only so a printed page or a saved PDF keeps the light tokens above, whatever theme is on the screen */
+@media screen{
+	:root[data-theme="dark"]{
+		--amber: #e3b341;
+		--barDatesRgb: 44 48 56;
+		--blue: #7ea8da;
+		--blueDeep: #a9c6e8;
+		--controlRgb: 150 158 175;
+		--genderFemale: #e07b9b;
+		--genderMale: #7ea8da;
+		--genderNonBinary: #a98be0;
+		--genderUnknown: #8a93a3;
+		--hairline: rgba(255, 255, 255, .08);
+		--orange: #f0a04b;
+		--red: #f07178;
+		--redBright: #ff6b6b;
+		--surface: #1a1d23;
+		--surfaceRgb: 26 29 35;
+		--text: #eef0f4;
+		--text111: #eef0f4;
+		--text333: #d9dde6;
+		--text444: #cdd2dc;
+		--text555: #bcc2ce;
+		--text666: #aab1be;
+		--text777: #9aa1ae;
+		--text999: #7f8795;
+		--textMuted: #9aa1ae;
+		--textOnStrong: #111317;
+		--viewport: #111317;
+		--wingRgb: 36 40 48;
+		color-scheme: dark;
+		#header,
+		#relations,
+		#timeline,
+		#lifeEvents,
+		#places,
+		#directory,
+		#results,
+		#recent,
+		#exportNote,
+		#toolbar .pill,
+		dialog{
+			outline: 1px solid var(--hairline);
+			outline-offset: -1px;
+		}
+		.tagPill{
+			--tagBackground: hsl(var(--tagHue) 38% 24%);
+			--tagBorder: hsl(var(--tagHue) 32% 40%);
+			--tagText: hsl(var(--tagHue) 65% 88%);
+		}
+		.leaflet-container{
+			background: #111317;
+			color: var(--text);
+		}
+		.leaflet-bar{
+			border: 1px solid var(--hairline);
+			box-shadow: 0 .1em .4em rgba(0, 0, 0, .4);
+			a{
+				background: rgb(var(--surfaceRgb) / .92);
+				border-bottom: 1px solid var(--hairline);
+				color: var(--text);
+				&:hover,
+				&:focus{
+					background: rgb(var(--controlRgb) / .3);
+				}
+				&.leaflet-disabled{
+					background: rgb(var(--surfaceRgb) / .92);
+					color: var(--textMuted);
+				}
+			}
+		}
+		.leaflet-control-attribution{
+			background: rgb(var(--surfaceRgb) / .8);
+			color: var(--textMuted);
+			a{
+				color: var(--blue);
+			}
+		}
+		.leaflet-popup-content-wrapper,
+		.leaflet-popup-tip{
+			background: rgb(var(--surfaceRgb) / .92);
+			color: var(--text);
+		}
+		.leaflet-popup-close-button{
+			color: var(--textMuted);
+			&:hover{
+				color: var(--text);
+			}
+		}
+	}
+}
+body #toolbar #themeButton>.pill>.icon>svg.sun{
+	display: none;
+}
+:root[data-theme="dark"] body #toolbar #themeButton>.pill>.icon>svg{
+	&.moon{
+		display: none;
+	}
+	&.sun{
+		display: block;
 	}
 }
