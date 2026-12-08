@@ -333,7 +333,6 @@ function viewPerson(id = activeHistory.at(-1)) {
 		clearRelations()
 		clearTimeline()
 		clearLifeEvents()
-		clearPlaces()
 		openDirectory()
 
 		return
@@ -362,7 +361,6 @@ function viewPerson(id = activeHistory.at(-1)) {
 	renderRelations(id)
 	renderTimeline(id)
 	renderLifeEvents(id)
-	renderPlaces(id)
 
 	if(shouldFocusRelation){
 		focusFirstProfileRelation()
@@ -631,19 +629,10 @@ function getProfileNavTargets() {
 		}
 	}
 
-	let placeEntries = document.querySelectorAll(`#places > .entries > .entry:not(.empty)`)
+	// The family timeline is the bottom-left island, its names come after the relations of the top island, Enter on a name opens that person
+	targets.push(...document.querySelectorAll(`#timeline .barLabel`))
 
-	if(placeEntries.length > 0){
-		targets.push(...placeEntries)
-	} else {
-		let placesHeading = document.querySelector(`#places > .heading`)
-
-		if(placesHeading){
-			targets.push(placesHeading)
-		}
-	}
-
-	// The life events come after the places, so Down from the end of the left column goes into the right column, first the Add Event heading and then every event that is shown, which depends on the filter, and Up from the heading goes back to the end of the left column
+	// The life events are the bottom-right island and come after the family timeline, first the Add Event heading and then every event that is shown, which depends on the filter, and Up from the heading goes back to the end of the family timeline
 	let lifeEventsHeading = document.querySelector(`#lifeEvents > .header > .heading`)
 
 	if(lifeEventsHeading){
@@ -678,6 +667,14 @@ function setProfileFocus(index) {
 	// The keyboard and the mouse never highlight an event at the same time, so what the mouse had lit in the life events goes out, and the dot of the event on the line of time lights up with its row
 	for(let element of document.querySelectorAll(`#lifeEvents .hovered`)){
 		element.classList.remove(`hovered`)
+	}
+
+	for(let element of document.querySelectorAll(`#timeline .hovered`)){
+		element.classList.remove(`hovered`)
+	}
+
+	if(target.matches(`#timeline .barLabel`)){
+		document.querySelector(`#timeline .row[data-index="${target.dataset.index}"]`)?.classList.add(`hovered`)
 	}
 
 	if(target.matches(`#lifeEvents .event`)){
@@ -728,8 +725,8 @@ function editProfileFocus(element) {
 	} else {
 		if(element.closest(`#lifeEvents`)){
 			editLifeEventFocus(element)
-		} else if(element.closest(`#places`)){
-			openPlacesDialog(Number(element.dataset.placeIndex ?? 0))
+		} else if(element.closest(`#timeline`)){
+			openProfileFocus(element)
 		} else {
 			openRelationsDialog(element.closest(`.role`).dataset.role)
 		}
@@ -740,8 +737,14 @@ function editProfileFocus(element) {
 function openProfileFocus(element) {
 	if(element.closest(`#lifeEvents`)){
 		openLifeEventFocus(element)
-	} else if(element.closest(`#places`) && element.matches(`.entry:not(.empty)`)){
-		element.click()
+	} else if(element.closest(`#timeline`)){
+		let timelinePersonId = Number(element.dataset.personId)
+
+		if(persons[timelinePersonId] && timelinePersonId != activeHistory.at(-1)){
+			focusFirstRelationOnLoad = true
+
+			viewPerson(timelinePersonId)
+		}
 	} else if(element.matches(`.entry`)){
 		let linkedName = element.querySelector(`.name.linked`)
 
@@ -774,7 +777,6 @@ function openDirectory() {
 	clearProfileFocus()
 	clearTimeline()
 	clearLifeEvents()
-	clearPlaces()
 	renderDirectory()
 	setDirectoryVisible(true)
 	updateRecentMenu()
@@ -1118,10 +1120,10 @@ function getAuditDateAnomalyItems() {
 		let customDeathYear = getPreferredDate(person, `death`)?.year
 
 		for(let customEvent of person.customEvents ?? []){
-			let datedParts = [[customEvent.title, customEvent.date]]
+			let datedParts = customEvent.date ? [[customEvent.title, customEvent.date]] : []
 
 			if(customEvent.endDate){
-				datedParts.push([customEvent.endTitle, customEvent.endDate])
+				datedParts.push([customEvent.endTitle ?? customEvent.title, customEvent.endDate])
 			}
 
 			for(let [partTitle, partDate] of datedParts){
@@ -1134,7 +1136,7 @@ function getAuditDateAnomalyItems() {
 				}
 			}
 
-			if(customEvent.endDate && compareAuditDates(customEvent.endDate, customEvent.date) < 0){
+			if(customEvent.date && customEvent.endDate && compareAuditDates(customEvent.endDate, customEvent.date) < 0){
 				items.push(buildAuditItem(personId, `dateAnomalies`, `The end of \u201c${customEvent.title}\u201d (${customEvent.endDate.year}) is before its start (${customEvent.date.year}).`))
 			}
 		}
@@ -1243,7 +1245,7 @@ function getAuditPlaceItems() {
 	for(let [personId, person] of Object.entries(persons)){
 		let seenKeys = new Set()
 
-		for(let [placeIndex, place] of (person.places ?? []).entries()){
+		for(let place of getPlaceEntries(person)){
 			let placeKey = normalizeNameText(place.name)
 			let closePlaces = similarPlaces.get(placeKey)
 
@@ -1256,7 +1258,7 @@ function getAuditPlaceItems() {
 			let closePlaceTexts = closePlaces.slice(0, 3).map((closePlace) => `\u201c${closePlace.name}\u201d (${describeCount(closePlace.personCount, `person`, `people`)})`)
 			let moreText = closePlaces.length > 3 ? ` and ${closePlaces.length - 3} more` : ``
 
-			items.push(buildAuditItem(personId, `places`, `\u201c${place.name}\u201d is close to ${closePlaceTexts.join(`, `)}${moreText}.`, null, placeIndex))
+			items.push(buildAuditItem(personId, `places`, `\u201c${place.name}\u201d is close to ${closePlaceTexts.join(`, `)}${moreText}.`, null, place.eventId))
 		}
 	}
 
@@ -1335,8 +1337,9 @@ function openAuditItem(index) {
 		openRelationsDialog(item.role)
 	}
 
+	// A place of the audit is a life event with a place, the id of that event is kept in placeIndex, so the dialog of the event opens on it
 	if(item.placeIndex != null){
-		openPlacesDialog(item.placeIndex)
+		openLifeEventDialog(item.placeIndex)
 	}
 }
 
@@ -1515,6 +1518,12 @@ document.addEventListener(`keydown`, (event) => {
 let monthNames = [`Jan`, `Feb`, `Mar`, `Apr`, `May`, `Jun`, `Jul`, `Aug`, `Sep`, `Oct`, `Nov`, `Dec`]
 let monthFullNames = [`January`, `February`, `March`, `April`, `May`, `June`, `July`, `August`, `September`, `October`, `November`, `December`]
 let editedDateKind = `birth`
+
+// The place of the birth and the place of the death are typed in the same dialog, each side keeps its own text, and they are written to the events titled Born and Died when the dialog is saved
+let datePlaces = {
+	birth : ``,
+	death : ``
+}
 
 // Both lists are edited together in one dialog, so each has its own copy in dateDrafts, and dateDraft is the copy of the side on show, the death copy also keeps whether the person is declared dead with no date
 let dateDrafts = {}
@@ -1986,6 +1995,9 @@ function showDateKind(kind) {
 	editedDateKind = kind
 	dateDraft = dateDrafts[kind]
 
+	document.getElementById(`datePlace`).value = datePlaces[kind] ?? ``
+	document.getElementById(`datePlaceSuggestions`).innerHTML = ``
+
 	document.getElementById(`deceasedLabel`).hidden = kind == `birth`
 	document.getElementById(`dateDeceased`).checked = kind == `death` && dateDraft.isDeceased
 
@@ -2034,6 +2046,10 @@ function editDate(kind) {
 	}
 
 	dateDrafts.death.isDeceased = !getPreferredDate(person, `death`) && person.isDeceased == true
+	datePlaces = {
+		birth : getAnchorPlaceText(person, `born`),
+		death : getAnchorPlaceText(person, `died`)
+	}
 
 	showDateKind(kind)
 
@@ -2047,6 +2063,8 @@ function closeDate() {
 // Every keystroke keeps the selected entry, the list and the checkbox up to date, an impossible date simply is not written until it is fixed
 function updateDateDialog() {
 	clearDateIssue()
+
+	datePlaces[editedDateKind] = document.getElementById(`datePlace`).value
 	syncDraftFromForm()
 	renderDateList()
 	syncDeceasedCheckbox()
@@ -2177,6 +2195,9 @@ function saveDate(event) {
 			}
 		}
 	}
+
+	setAnchorPlace(person, `born`, datePlaces.birth)
+	setAnchorPlace(person, `died`, datePlaces.death)
 
 	closeDate()
 	viewPerson()
@@ -3940,7 +3961,7 @@ function updateSessionSourceButton(list) {
 	let isPresent = !isMissing && list.sources.some((source) => normalizeSourceKey(source) == normalizeSourceKey(sessionSourceText))
 
 	list.sessionSourceButton.disabled = isMissing || isPresent || list.primaryElement.disabled
-	list.sessionSourceButton.title = isMissing ? `Type a session source in the top right of the profile first` : isPresent ? `The session source is already one of these sources` : `Add the session source to these sources`
+	list.sessionSourceButton.title = isMissing ? `Type a session source in the toolbar first` : isPresent ? `The session source is already one of these sources` : `Add the session source to these sources`
 }
 
 function refreshSessionSourceButtons() {
@@ -4153,7 +4174,6 @@ attachSourceList(document.getElementById(`nameNote`))
 attachSourceList(document.getElementById(`dateNote`))
 attachSourceList(document.getElementById(`genderNote`))
 attachSourceList(document.getElementById(`relationsNote`))
-attachSourceList(document.getElementById(`placeNote`))
 attachSourceList(document.getElementById(`lifeEventNote`))
 
 // No dialog shows link boxes any more, but the code of the dialogs still asks for them, the containers in the page are never shown and always empty, and a container that is not in the page is drawn as nothing and read as an empty list
@@ -4228,12 +4248,8 @@ function collectPersonSources(person) {
 		}
 	}
 
-	for(let place of person.places ?? []){
-		collectNodeSources(sourceMap, place, `Place \u00b7 ${place.name ?? ``}`)
-	}
-
 	for(let customEvent of person.customEvents ?? []){
-		collectNodeSources(sourceMap, customEvent, `Event \u00b7 ${customEvent.startTitle ?? customEvent.title ?? customEvent.name ?? ``}`)
+		collectNodeSources(sourceMap, customEvent, `Event \u00b7 ${customEvent.title ?? ``}${customEvent.place ? ` \u00b7 ${customEvent.place}` : ``}`)
 	}
 
 	return [...sourceMap.values()]
@@ -4446,25 +4462,8 @@ function buildPrintRelationsHtml(person, options) {
 
 // The places in the order of a life, Born, Lived, Died, Buried and Other, with the years and the note
 function buildPrintPlacesHtml(person, options) {
-	if(!options.includePlaces || (person.places ?? []).length == 0){
-		return ``
-	}
-
-	let itemsHtml = person.places
-		.map((place, storedIndex) => ({
-			place : place,
-			storedIndex : storedIndex
-		}))
-		.sort(comparePlacesByLifeStage)
-		.map((entry) => {
-			let yearsText = getPlaceYearsText(entry.place, ` \u2013 `)
-			let noteHtml = options.includeAppendix && entry.place.note ? `<div class="itemNote">${buildPrintNoteHtml(entry.place.note, options)}</div>` : ``
-
-			return `<div class="item"><div class="line"><span class="kind">${escapeHtml(placeKindLabels[entry.place.kind] ?? placeKindLabels.other)}</span><span class="label">${escapeHtml(entry.place.name)}</span>${yearsText == `` ? `` : `<span class="years">${escapeHtml(yearsText)}</span>`}</div>${noteHtml}</div>`
-		})
-		.join(``)
-
-	return `<section class="places"><h2>Places</h2>${itemsHtml}</section>`
+	// Places are part of the life events now, so they are printed there, with their source
+	return ``
 }
 
 // The life events as the island lists them, oldest first, with the filter that was chosen in the dialog, a star is a significant event and a dot is a minor one, the note and the links of a custom event are the ones of the event, and the notes of places are in the places list so they are not printed twice
@@ -4482,7 +4481,7 @@ function buildPrintLifeEventsHtml(person, personId, options) {
 
 	let itemsHtml = events
 		.map((event) => {
-			let customEvent = event.customEventId && event.key.endsWith(`:start`) ? (person.customEvents ?? []).find((candidateEvent) => candidateEvent.id == event.customEventId) : null
+			let customEvent = event.customEventId && (event.key.endsWith(`:start`) || event.key == `birth` || event.key == `death`) ? (person.customEvents ?? []).find((candidateEvent) => candidateEvent.id == event.customEventId) : null
 			let noteHtml = options.includeAppendix && customEvent?.note ? `<div class="itemNote">${buildPrintNoteHtml(customEvent.note, options)}</div>` : ``
 
 			return `<div class="item event${event.isSignificant ? ` significant` : ``}"><span class="marker">${event.isSignificant ? `\u2605` : `\u2022`}</span><span class="when">${escapeHtml(event.whenText)}</span><div class="description">${escapeHtml(event.description)}${noteHtml}</div></div>`
@@ -4600,7 +4599,6 @@ function getDefaultPrintOptions(person) {
 		includeContacts : false,
 		includeRelations : true,
 		includeFamilyTimeline : true,
-		includePlaces : true,
 		includeLifeEvents : true,
 		includeLifeEventsScrubber : true,
 		lifeEventsFilter : lifeEventsShowAll ? `all` : `significant`,
@@ -4615,7 +4613,6 @@ function readPrintOptions() {
 		includeContacts : document.getElementById(`printContacts`).checked,
 		includeRelations : document.getElementById(`printRelations`).checked,
 		includeFamilyTimeline : document.getElementById(`printFamilyTimeline`).checked,
-		includePlaces : document.getElementById(`printPlaces`).checked,
 		includeLifeEvents : document.getElementById(`printLifeEvents`).checked,
 		includeLifeEventsScrubber : document.getElementById(`printLifeEventsScrubber`).checked && document.getElementById(`printLifeEvents`).checked,
 		lifeEventsFilter : document.getElementById(`printLifeEventsFilter`).value,
@@ -4653,7 +4650,6 @@ function openPrintDialog() {
 		[`printContacts`, defaultOptions.includeContacts, getContactEntries(person, false).length + getContactEntries(person, true).length > 0],
 		[`printRelations`, true, true],
 		[`printFamilyTimeline`, true, getTimelineFamilyEntries(activeHistory.at(-1)).length > 0],
-		[`printPlaces`, true, true],
 		[`printLifeEvents`, true, true],
 		[`printLifeEventsScrubber`, true, getTimelineEvents(activeHistory.at(-1)).some((event) => event.isDated) || getTimelineEntry(activeHistory.at(-1), true) != null],
 		[`printAppendix`, true, true]
@@ -5693,7 +5689,8 @@ function setEditMode(isEnabled) {
 	}
 
 	document.body.classList.toggle(`editMode`, isEnabled)
-	document.getElementById(`editButton`).hidden = isEnabled
+	document.getElementById(`editButton`).classList.toggle(`active`, isEnabled)
+	document.getElementById(`editLabel`).textContent = isEnabled ? `Editing` : `Edit`
 	document.getElementById(`sessionSource`).hidden = !isEnabled
 
 	saveEditModeState()
@@ -5710,6 +5707,15 @@ function enterEditMode() {
 
 function exitEditMode() {
 	setEditMode(false)
+}
+
+// The pencil of the toolbar turns Edit Mode on, and off again when it is on
+function toggleEditMode() {
+	if(isEditMode){
+		exitEditMode()
+	} else {
+		enterEditMode()
+	}
 }
 
 function updateSessionSource() {
@@ -5732,7 +5738,8 @@ function restoreEditMode() {
 		sessionSourceText = ``
 
 		document.body.classList.add(`editMode`)
-		document.getElementById(`editButton`).hidden = true
+		document.getElementById(`editButton`).classList.add(`active`)
+		document.getElementById(`editLabel`).textContent = `Editing`
 		document.getElementById(`sessionSource`).hidden = false
 		document.getElementById(`sessionSourceInput`).value = ``
 	}

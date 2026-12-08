@@ -107,7 +107,7 @@ function buildTimelineRowHtml(entry, layout, index) {
 
 // One name in the column of names, the rows of that column are as tall as the rows of the chart and have the same gap, so each name lines up with its bar, and it shares the index of its row
 function buildTimelineLabelHtml(entry, index) {
-	return `<div class="barLabel${entry.isActive ? ` active` : ``}" data-index="${index}" onmouseenter="highlightTimelineRow(${index}, true)" onmouseleave="highlightTimelineRow(${index}, false)">${escapeHtml(entry.name)}</div>`
+	return `<div class="barLabel${entry.isActive ? ` active` : ``}" data-index="${index}" data-person-id="${entry.personId}" onmouseenter="highlightTimelineRow(${index}, true)" onmouseleave="highlightTimelineRow(${index}, false)">${escapeHtml(entry.name)}</div>`
 }
 
 // A row and its name light up together, whichever of the two the mouse is on
@@ -183,7 +183,6 @@ function getTimelineEvents(personId) {
 	let death = getPreferredDate(person, `death`)
 	let hasBirthYear = birth?.year != null
 	let hasDeathYear = death?.year != null
-	let places = person.places ?? []
 	let events = []
 
 	let addEvent = (date, description, isOwn, shouldShowAge, key, extras = {}) => {
@@ -199,35 +198,48 @@ function getTimelineEvents(personId) {
 			...extras
 		})
 	}
-	let getPlaceText = (placeKind) => {
-		let place = places.find((candidatePlace) => candidatePlace.kind == placeKind)
 
-		return place ? ` in ${place.name}` : ``
+	// A life event has a title and, when it has a place, a place that is shown as a link after it, the kinds of a life read better with in, Born in Adelaide, any other title is followed by a dot and the place, the plain text is what the dots, the print and the tooltips show
+	let getEventTexts = (title, placeName, kind) => {
+		let joiner = placeName && kind != `other` ? ` in ` : ` \u00b7 `
+
+		return {
+			description : placeName ? `${title}${joiner}${placeName}` : title,
+			titleText : title,
+			placeName : placeName || null,
+			placeJoiner : joiner
+		}
+	}
+
+	// Every event titled Born, and every one titled Died, is the same event as the birth and the death of the header when the person has that date, so the row of the birth or the death carries the places and the source of them and opens the first of those events, and there is never a second row for them, whatever date they were written with
+	let customEvents = person.customEvents ?? []
+	let anchorEventLists = {
+		born : hasBirthYear ? customEvents.filter((customEvent) => getEventPlaceKind(customEvent) == `born`) : [],
+		died : hasDeathYear ? customEvents.filter((customEvent) => getEventPlaceKind(customEvent) == `died`) : []
+	}
+	let absorbedIds = new Set([...anchorEventLists.born, ...anchorEventLists.died].map((anchorEvent) => anchorEvent.id))
+	let getAnchorPlaceNames = (anchorEvents) => [...new Map(anchorEvents.filter((anchorEvent) => anchorEvent.place).map((anchorEvent) => [getPlaceKey(anchorEvent.place), anchorEvent.place])).values()]
+	let getAnchorDescription = (anchorEvents, title) => getAnchorPlaceNames(anchorEvents).length == 0 ? title : `${title} in ${getAnchorPlaceNames(anchorEvents).join(`, `)}`
+	let getAnchorExtras = (anchorEvents, title) => {
+		if(anchorEvents.length == 0){
+			return {}
+		}
+
+		let placeNames = getAnchorPlaceNames(anchorEvents)
+		let primaryEvent = anchorEvents.find((anchorEvent) => anchorEvent.place) ?? anchorEvents[0]
+
+		return {
+			titleText : title,
+			placeName : placeNames[0] ?? null,
+			placeNames : placeNames,
+			placeJoiner : ` in `,
+			customEventId : primaryEvent.id,
+			significanceKey : `custom:${primaryEvent.id}`
+		}
 	}
 
 	if(hasBirthYear){
-		addEvent(birth, `Born${getPlaceText(`born`)}`, true, false, `birth`)
-	}
-
-	for(let place of places){
-		let placeYear = place.fromYear ?? place.toYear
-
-		if((place.kind != `lived` && place.kind != `other`) || placeYear == null){
-			continue
-		}
-
-		let yearsText = getPlaceYearsText(place, ` \u2013 `)
-		let placeAge = hasBirthYear ? getTimelineAge(birth, { year : placeYear, month : null, day : null }) : null
-
-		events.push({
-			description : `${place.kind == `lived` ? `Lived in` : `Other place:`} ${place.name}`,
-			isDated : true,
-			isOwn : true,
-			key : `place:${place.kind}:${normalizeNameText(place.name)}:${placeYear}`,
-			placeIndex : places.indexOf(place),
-			sortTime : placeYear,
-			whenText : placeAge == null ? (place.fromYear == null ? `until ${yearsText}` : yearsText) : `${place.fromYear == null ? `until ${yearsText}` : yearsText} \u00b7 Age ${placeAge}`
-		})
+		addEvent(birth, getAnchorDescription(anchorEventLists.born, `Born`), true, false, `birth`, getAnchorExtras(anchorEventLists.born, `Born`))
 	}
 
 	if(hasBirthYear){
@@ -268,8 +280,31 @@ function getTimelineEvents(personId) {
 			relationRole : `partners`
 		}
 
+		let partnerTitle = `${variant.subtype == `married` ? `Married` : `Partnered with`} ${partnerName}`
+		let partnerPlaceExtras = variant.place ? {
+			titleText : partnerTitle,
+			placeName : variant.place,
+			placeNames : [variant.place],
+			placeJoiner : ` in `
+		} : {}
+		let partnerDescription = variant.place ? `${partnerTitle} in ${variant.place}` : partnerTitle
+
 		if(variant.date?.year != null){
-			addEvent(variant.date, `${variant.subtype == `married` ? `Married` : `Partnered with`} ${partnerName}`, true, true, `partner:${partnerKey}:start`, partnerExtras)
+			addEvent(variant.date, partnerDescription, true, true, `partner:${partnerKey}:start`, {
+				...partnerExtras,
+				...partnerPlaceExtras
+			})
+		} else if(variant.place){
+			events.push({
+				...partnerExtras,
+				...partnerPlaceExtras,
+				description : partnerDescription,
+				isDated : false,
+				isOwn : true,
+				key : `partner:${partnerKey}:start`,
+				sortTime : Infinity,
+				whenText : `Date unknown`
+			})
 		}
 
 		if(variant.subtype == `separated` && variant.endDate?.year != null){
@@ -277,48 +312,64 @@ function getTimelineEvents(personId) {
 		}
 	}
 
-	for(let customEvent of person.customEvents ?? []){
-		let extras = {
-			customEventId : customEvent.id,
-			pairId : customEvent.endDate ? customEvent.id : null,
-			significanceKey : `custom:${customEvent.id}`
+	let deathTime = hasDeathYear ? getTimelineYear(death) : Infinity
+
+	// The events the user wrote, and the places of a life, a start date, an end date or both, an end date with an end title is a second event, an end date with no end title makes the event a span, an event with a place and no date is listed after the others, a burial right after the death
+	for(let customEvent of customEvents){
+		if(absorbedIds.has(customEvent.id)){
+			continue
 		}
 
-		addEvent(customEvent.date, customEvent.title, true, true, `custom:${customEvent.id}:start`, extras)
+		let kind = getEventPlaceKind(customEvent)
+		let hasEndEvent = Boolean(customEvent.endDate && customEvent.endTitle)
+		let extras = {
+			...getEventTexts(customEvent.title, customEvent.place, kind),
+			customEventId : customEvent.id,
+			pairId : hasEndEvent ? customEvent.id : null,
+			significanceKey : `custom:${customEvent.id}`
+		}
+		let startKey = `custom:${customEvent.id}:start`
 
-		if(customEvent.endDate){
-			addEvent(customEvent.endDate, customEvent.endTitle, true, true, `custom:${customEvent.id}:end`, extras)
+		if(customEvent.date){
+			let spanText = customEvent.endDate && !customEvent.endTitle ? ` \u2013 ${formatDateText(customEvent.endDate)}` : ``
+			let age = hasBirthYear ? getTimelineAge(birth, customEvent.date) : null
+
+			addEvent(customEvent.date, extras.description, true, true, startKey, {
+				...extras,
+				whenText : `${formatDateText(customEvent.date)}${spanText}${age == null ? `` : ` \u00b7 Age ${age}`}`
+			})
+		} else if(customEvent.endDate && !hasEndEvent){
+			let age = hasBirthYear ? getTimelineAge(birth, customEvent.endDate) : null
+
+			addEvent(customEvent.endDate, extras.description, true, true, startKey, {
+				...extras,
+				whenText : `until ${formatDateText(customEvent.endDate)}${age == null ? `` : ` \u00b7 Age ${age}`}`
+			})
+		} else if(!customEvent.endDate){
+			events.push({
+				...extras,
+				isDated : false,
+				isOwn : true,
+				key : startKey,
+				sortTime : kind == `buried` ? deathTime + .000001 : Infinity,
+				whenText : `Date unknown`
+			})
+		}
+
+		if(hasEndEvent){
+			addEvent(customEvent.endDate, customEvent.endTitle, true, true, `custom:${customEvent.id}:end`, {
+				description : customEvent.endTitle,
+				titleText : customEvent.endTitle,
+				placeName : null,
+				customEventId : customEvent.id,
+				pairId : customEvent.id,
+				significanceKey : `custom:${customEvent.id}`
+			})
 		}
 	}
 
 	if(hasDeathYear){
-		addEvent(death, `Died${getPlaceText(`died`)}`, true, true, `death`)
-	}
-
-	let deathTime = hasDeathYear ? getTimelineYear(death) : Infinity
-
-	for(let place of places){
-		if(place.kind != `buried`){
-			continue
-		}
-
-		let placeYear = place.fromYear ?? place.toYear
-
-		if(placeYear == null){
-			events.push({
-				description : `Buried in ${place.name}`,
-				isDated : false,
-				isOwn : true,
-				key : `burial:${normalizeNameText(place.name)}`,
-				placeIndex : places.indexOf(place),
-				sortTime : deathTime + .000001,
-				whenText : `Date unknown`
-			})
-		} else {
-			addEvent({ year : placeYear, month : null, day : null }, `Buried in ${place.name}`, true, true, `burial:${normalizeNameText(place.name)}`, {
-				placeIndex : places.indexOf(place)
-			})
-		}
+		addEvent(death, getAnchorDescription(anchorEventLists.died, `Died`), true, true, `death`, getAnchorExtras(anchorEventLists.died, `Died`))
 	}
 
 	return events
@@ -343,12 +394,33 @@ function buildTimelineEventHtml(event, index) {
 		`data-key="${escapeHtml(event.key)}"`,
 		`data-significance-key="${escapeHtml(event.significanceKey)}"`,
 		event.customEventId ? `data-custom-event-id="${escapeHtml(event.customEventId)}"` : ``,
-		event.placeIndex == null ? `` : `data-place-index="${event.placeIndex}"`,
+		event.placeName ? `data-place-name="${escapeHtml(event.placeName)}"` : ``,
 		event.relatedPersonId == null ? `` : `data-related-person-id="${event.relatedPersonId}"`,
 		event.relationRole ? `data-relation-role="${escapeHtml(event.relationRole)}"` : ``
 	].filter((attribute) => attribute != ``).join(` `)
 
-	return `<div class="event${event.isOwn ? ` own` : ``}${event.isSignificant ? `` : ` insignificant`}" data-index="${index}" ${dataAttributes} onmouseenter="highlightLifeEvent(${index}, true)" onmouseleave="highlightLifeEvent(${index}, false)"><div class="marker"><button type="button" class="toggle" title="${event.isSignificant ? `Mark as insignificant` : `Mark as significant`}" onclick="toggleLifeEventSignificance(event, ${significanceKeyArgument})">${markerHtml}</button><div class="line"></div></div><div class="content${contentAttributes}"><div class="when">${escapeHtml(event.whenText)}${event.customEventId ? `<span class="edit">edit</span>` : ``}</div><div class="description">${escapeHtml(event.description)}</div></div></div>`
+	return `<div class="event${event.isOwn ? ` own` : ``}${event.isSignificant ? `` : ` insignificant`}" data-index="${index}" ${dataAttributes} onmouseenter="highlightLifeEvent(${index}, true)" onmouseleave="highlightLifeEvent(${index}, false)"><div class="marker"><button type="button" class="toggle" title="${event.isSignificant ? `Mark as insignificant` : `Mark as significant`}" onclick="toggleLifeEventSignificance(event, ${significanceKeyArgument})">${markerHtml}</button><div class="line"></div></div><div class="content${contentAttributes}"><div class="when">${escapeHtml(event.whenText)}${event.customEventId ? `<span class="edit">edit</span>` : ``}</div><div class="description">${buildLifeEventDescriptionHtml(event)}</div></div></div>`
+}
+
+// The description of an event row, the title, and when the event has a place, the place as a link that opens the connections of that place, the click on the link must not also open the dialog of the event
+function buildLifeEventDescriptionHtml(event) {
+	let placeNames = event.placeNames ?? (event.placeName ? [event.placeName] : [])
+
+	if(placeNames.length == 0){
+		return escapeHtml(event.description)
+	}
+
+	let placeLinksHtml = placeNames
+		.map((placeName) => `<span class="placeLink" tabindex="0" onclick="openLifeEventPlace(event, this)" onkeydown="if(event.key == &quot;Enter&quot;){ openLifeEventPlace(event, this) }" data-place-name="${escapeHtml(placeName)}">${escapeHtml(placeName)}</span>`)
+		.join(`, `)
+
+	return `${escapeHtml(event.titleText ?? event.description)}${escapeHtml(event.placeJoiner ?? ` \u00b7 `)}${placeLinksHtml}`
+}
+
+function openLifeEventPlace(event, element) {
+	event.stopPropagation()
+
+	openPlaceConnectionsDialog(element.dataset.placeName)
 }
 
 // A row and its dot on the line of time light up together, whichever of the two the mouse is on
@@ -497,18 +569,19 @@ function generateLifeEventId() {
 	return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
 }
 
-// One custom event made safe, { id, title, date, endTitle, endDate, note, links }, the title and a date with a year are needed, the end is only kept when it has both a title and a date with a year, and an id that is missing or used already is replaced, the answer is null for an event that is not valid
+// One life event made safe, { id, title, date, endTitle, endDate, place, note, links }, the title is needed, and so is a date with a year, unless the event has a place, a place with no date is a residence or a grave of an unknown time, an end date makes a span, and with an end title it is a second event, the answer is null for an event that is not valid
 function sanitizeCustomEvent(customEvent, usedIds) {
 	let title = typeof customEvent.title == `string` ? customEvent.title.trim().replace(/\s+/g, ` `) : ``
 	let date = sanitizeLifeEventDate(customEvent.date)
+	let endDate = sanitizeLifeEventDate(customEvent.endDate)
+	let place = typeof customEvent.place == `string` ? normalizePlaceName(customEvent.place) : ``
 
-	if(title == `` || !date){
+	if(title == `` || (!date && place == ``)){
 		return null
 	}
 
 	let id = typeof customEvent.id == `string` && customEvent.id != `` && !usedIds.has(customEvent.id) ? customEvent.id : generateLifeEventId()
 	let endTitle = typeof customEvent.endTitle == `string` ? customEvent.endTitle.trim().replace(/\s+/g, ` `) : ``
-	let endDate = sanitizeLifeEventDate(customEvent.endDate)
 	let note = typeof customEvent.note == `string` ? customEvent.note.trim() : ``
 
 	usedIds.add(id)
@@ -516,8 +589,10 @@ function sanitizeCustomEvent(customEvent, usedIds) {
 	return {
 		id : id,
 		title : title,
-		date : date,
-		...(endTitle != `` && endDate ? { endTitle : endTitle, endDate : endDate } : {}),
+		...(date ? { date : date } : {}),
+		...(endDate ? { endDate : endDate } : {}),
+		...(endDate && endTitle != `` ? { endTitle : endTitle } : {}),
+		...(place == `` ? {} : { place : place }),
 		...(note == `` ? {} : { note : note }),
 		...(note != `` && isValidSourceAddedAt(customEvent.sourceAddedAt) ? { sourceAddedAt : customEvent.sourceAddedAt } : {}),
 		links : sanitizeLinks(customEvent)
@@ -633,8 +708,8 @@ function showLifeEventIssue(message, elementId = null) {
 	}
 }
 
-// The title of the end only shows when something is typed for the end date, because an end date needs a title of its own
-function updateLifeEventDialog() {
+// The title of the end only shows when something is typed for the end date, and the kinds of a life light up when the title is one of them
+function updateLifeEventDialog(event) {
 	for(let element of document.querySelectorAll(`#lifeEventDialog .invalid`)){
 		element.classList.remove(`invalid`)
 	}
@@ -642,9 +717,29 @@ function updateLifeEventDialog() {
 	showLifeEventIssue(``)
 
 	document.getElementById(`lifeEventEndTitle`).hidden = isLifeEventDateTextsEmpty(readLifeEventDateTexts(`lifeEventEnd`))
+
+	renderLifeEventKindChoices()
 }
 
-// Opens the dialog empty to add an event, or filled with the custom event that was asked for, an event with an end is one event with both its halves, Delete is only there for an event that exists
+// The quick choices for the title, Born, Lived, Died and Buried, a click puts the title in the box, which stays free text, so any other title can be typed
+let lifeEventKindTitles = [`Born`, `Lived`, `Died`, `Buried`]
+
+function renderLifeEventKindChoices() {
+	let titleKey = normalizeNameText(document.getElementById(`lifeEventStartTitle`).value)
+
+	document.getElementById(`lifeEventKindChoices`).innerHTML = lifeEventKindTitles
+		.map((kindTitle) => `<div class="choice${normalizeNameText(kindTitle) == titleKey ? ` selected` : ``}" onclick="chooseLifeEventKind(${escapeHtml(JSON.stringify(kindTitle))})">${kindTitle}</div>`)
+		.join(``)
+}
+
+function chooseLifeEventKind(kindTitle) {
+	document.getElementById(`lifeEventStartTitle`).value = kindTitle
+
+	updateLifeEventDialog()
+	document.getElementById(`lifeEventPlace`).focus()
+}
+
+// Opens the dialog empty to add an event, or filled with the event that was asked for, an event with an end is one event with both its halves, an event can hold a place, Delete is only there for an event that exists
 function openLifeEventDialog(customEventId = null) {
 	let person = persons[renderedLifeEventsPersonId]
 
@@ -660,8 +755,10 @@ function openLifeEventDialog(customEventId = null) {
 
 	document.getElementById(`lifeEventDialogTitle`).textContent = customEvent ? `Edit event` : `Add event`
 	document.getElementById(`lifeEventStartTitle`).value = customEvent?.title ?? ``
+	document.getElementById(`lifeEventPlace`).value = customEvent?.place ?? ``
 	document.getElementById(`lifeEventEndTitle`).value = customEvent?.endTitle ?? ``
 	document.getElementById(`lifeEventNote`).value = customEvent?.note ?? ``
+	document.getElementById(`lifeEventPlaceSuggestions`).innerHTML = ``
 
 	setSourceListAddedAt(document.getElementById(`lifeEventNote`), customEvent?.sourceAddedAt)
 
@@ -689,8 +786,10 @@ function handleLifeEventKey(event, customEventId) {
 	}
 }
 
-// What is wrong with what was typed, as { message, elementId }, or null, the title and a year of the start are needed, a date has to follow the rules of the birth and death dates, and when there is an end date it needs a year, a title and to be after the start
+// What is wrong with what was typed, as { message, elementId }, or null, the title is needed, and a year of the start, unless the event has a place, a date has to follow the rules of the birth and death dates, an end needs a year and cannot be before the start, the title of the end is optional, an end with no title makes the event a span such as a residence
 function getLifeEventDraftIssue(startTexts, endTexts) {
+	let hasPlace = normalizePlaceName(document.getElementById(`lifeEventPlace`).value) != ``
+
 	if(document.getElementById(`lifeEventStartTitle`).value.trim() == ``){
 		return {
 			message : `The event needs a title.`,
@@ -698,19 +797,21 @@ function getLifeEventDraftIssue(startTexts, endTexts) {
 		}
 	}
 
-	if(startTexts.year == ``){
+	if(startTexts.year == `` && (!hasPlace || !isLifeEventDateTextsEmpty(startTexts))){
 		return {
 			message : `The date needs a year.`,
 			elementId : `lifeEventStartYear`
 		}
 	}
 
-	let startIssue = getDateIssue(startTexts.day, startTexts.month, startTexts.year)
+	if(startTexts.year != ``){
+		let startIssue = getDateIssue(startTexts.day, startTexts.month, startTexts.year)
 
-	if(startIssue != ``){
-		return {
-			message : `Date: ${startIssue}`,
-			elementId : `lifeEventStartYear`
+		if(startIssue != ``){
+			return {
+				message : `Date: ${startIssue}`,
+				elementId : `lifeEventStartYear`
+			}
 		}
 	}
 
@@ -734,14 +835,7 @@ function getLifeEventDraftIssue(startTexts, endTexts) {
 		}
 	}
 
-	if(document.getElementById(`lifeEventEndTitle`).value.trim() == ``){
-		return {
-			message : `The end event needs a title.`,
-			elementId : `lifeEventEndTitle`
-		}
-	}
-
-	if(compareAuditDates(buildLifeEventDateFromTexts(endTexts), buildLifeEventDateFromTexts(startTexts)) < 0){
+	if(startTexts.year != `` && compareAuditDates(buildLifeEventDateFromTexts(endTexts), buildLifeEventDateFromTexts(startTexts)) < 0){
 		return {
 			message : `The end date is before the start date.`,
 			elementId : `lifeEventEndYear`
@@ -751,7 +845,7 @@ function getLifeEventDraftIssue(startTexts, endTexts) {
 	return null
 }
 
-// Saves the event as one custom event on the person, with its end when there is one, so clearing the end date makes it a single event again and adding one makes it a pair, its significance is the one that was chosen, and the line of time and the list are drawn again
+// Saves the event as one event on the person, with its place, its source and its end when there is one, clearing the end date makes it a single event again, its significance is the one that was chosen, and the line of time and the list are drawn again
 function saveLifeEvent(event) {
 	event.preventDefault()
 
@@ -776,9 +870,10 @@ function saveLifeEvent(event) {
 	let customEvent = sanitizeCustomEvent({
 		id : lifeEventDraft.eventId ?? generateLifeEventId(),
 		title : document.getElementById(`lifeEventStartTitle`).value,
-		date : buildLifeEventDateFromTexts(startTexts),
+		date : startTexts.year == `` ? null : buildLifeEventDateFromTexts(startTexts),
 		endTitle : hasEnd ? document.getElementById(`lifeEventEndTitle`).value : ``,
 		endDate : hasEnd ? buildLifeEventDateFromTexts(endTexts) : null,
+		place : document.getElementById(`lifeEventPlace`).value,
 		note : document.getElementById(`lifeEventNote`).value,
 		sourceAddedAt : getSourceAddedAt(previousEvent?.note ?? ``, document.getElementById(`lifeEventNote`).value, previousEvent?.sourceAddedAt),
 		links : readDynamicLinks(`lifeEventLinks`)
@@ -826,7 +921,7 @@ function deleteLifeEvent() {
 	redrawLifeEventsKeepingScroll()
 }
 
-// What E does on the place of the life events that has the keyboard focus, the heading adds an event, a custom event opens its dialog, the birth and the death open their dates, a place or a burial opens the places dialog on that place, the birth or death of a relative and the dates of a partner open the relations dialog on that list, and anything else changes whether the event is significant
+// What E does on the place of the life events that has the keyboard focus, the heading adds an event, an event of the user or of a place opens its dialog, the birth or death of a relative and the dates of a partner open the relations dialog on that list, and anything else changes whether the event is significant
 function editLifeEventFocus(element) {
 	if(element.matches(`.heading`)){
 		openLifeEventDialog()
@@ -836,8 +931,6 @@ function editLifeEventFocus(element) {
 		editBirth()
 	} else if(element.dataset.key == `death`){
 		editDeath()
-	} else if(element.dataset.placeIndex !== undefined){
-		openPlacesDialog(Number(element.dataset.placeIndex))
 	} else if(element.dataset.relationRole){
 		openRelationsDialog(element.dataset.relationRole)
 	} else {
@@ -845,20 +938,15 @@ function editLifeEventFocus(element) {
 	}
 }
 
-// What Enter does on the place of the life events that has the keyboard focus, an event about a relative or a partner who has a page opens that page, and the first relation of it gets the focus, like Enter on a relation, everything else is the same as E
+// What Enter does on the place of the life events that has the keyboard focus, an event about a relative or a partner who has a page opens that page, and the first relation of it gets the focus, like Enter on a relation, an event with a place opens the connections of that place, in Edit Mode as well, E edits it, everything else is the same as E
 function openLifeEventFocus(element) {
 	if(element.matches(`.event`) && element.dataset.relatedPersonId){
 		focusFirstRelationOnLoad = true
 
 		viewPerson(Number(element.dataset.relatedPersonId))
-	} else if(!isEditMode){
-		// Read-only, Enter on an event about a place opens the connections of that place, and does nothing anywhere else
-		let placeName = persons[renderedLifeEventsPersonId]?.places?.[Number(element.dataset.placeIndex)]?.name
-
-		if(element.dataset.placeIndex !== undefined && placeName){
-			openPlaceConnectionsDialog(placeName)
-		}
-	} else {
+	} else if(element.matches(`.event`) && element.dataset.placeName){
+		openPlaceConnectionsDialog(element.dataset.placeName)
+	} else if(isEditMode){
 		editLifeEventFocus(element)
 	}
 }

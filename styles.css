@@ -740,21 +740,10 @@ body{
 			}
 		}
 		#profileBody{
-			align-items: start;
-			display: grid;
+			display: flex;
+			flex-direction: column;
 			gap: 1em;
-			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-			margin-top: 1em;
-			@media (max-width: 54em){
-				grid-template-columns: minmax(0, 1fr);
-			}
-			>#dataColumn,
-			>#visualColumn{
-				display: flex;
-				flex-direction: column;
-				gap: 1em;
-				min-width: 0;
-			}
+			min-width: 0;
 		}
 		#relations{
 			background: var(--surface);
@@ -1301,106 +1290,6 @@ body{
 				}
 			}
 		}
-		#places{
-			background: var(--surface);
-			border-radius: 1em;
-			padding: 1.25em;
-			&:empty{
-				display: none;
-			}
-			&:hover>.heading>.action{
-				opacity: 1;
-			}
-			>.heading{
-				align-items: baseline;
-				border-radius: .25em;
-				color: var(--textMuted);
-				cursor: pointer;
-				display: flex;
-				font-size: .8em;
-				gap: .5em;
-				letter-spacing: .1em;
-				padding: 0 .25em;
-				text-transform: uppercase;
-				user-select: none;
-				width: fit-content;
-				&.kbdFocus,
-				&:hover{
-					background: rgb(var(--controlRgb) / .3);
-				}
-				&.kbdFocus>.action{
-					opacity: 1;
-					>u{
-						text-decoration: underline;
-					}
-				}
-				>.action{
-					opacity: 0;
-					@media (hover: none){
-						opacity: 1;
-					}
-					&:hover{
-						color: var(--text);
-					}
-					>u{
-						text-decoration: none;
-					}
-				}
-			}
-			>.entries{
-				display: flex;
-				flex-direction: column;
-				gap: .25em;
-				margin-top: .5em;
-				padding-left: 1em;
-				>.entry{
-					align-items: center;
-					cursor: pointer;
-					display: flex;
-					flex-wrap: wrap;
-					gap: .25em .6em;
-					&:hover>.name,
-					&.kbdFocus>.name{
-						text-decoration: underline;
-					}
-					&.empty{
-						color: var(--textMuted);
-						width: fit-content;
-						&.kbdFocus{
-							text-decoration: underline;
-						}
-					}
-					>.kind{
-						background: rgb(var(--controlRgb) / .3);
-						border-radius: .75em;
-						color: var(--textMuted);
-						font-size: .75em;
-						padding: 0 .6em;
-					}
-					>.years{
-						color: var(--textMuted);
-						font-size: .8em;
-					}
-					>.links{
-						display: flex;
-						flex-wrap: wrap;
-						gap: .25em;
-						>.link{
-							background: rgb(var(--controlRgb) / .3);
-							border-radius: .75em;
-							color: inherit;
-							font-size: .75em;
-							padding: 0 .6em;
-							text-decoration: none;
-							&:hover{
-								background: rgb(var(--controlRgb) / .5);
-								border-radius: 1em;
-							}
-						}
-					}
-				}
-			}
-		}
 	}
 	#directory{
 		background: var(--surface);
@@ -1588,7 +1477,6 @@ body{
 		&#importDialog,
 		&#lifeEventDialog,
 		&#placeConnectionsDialog,
-		&#placesDialog,
 		&#relationsDialog{
 			width: min(32em, calc(100vw - 2em));
 		}
@@ -2266,15 +2154,13 @@ body{
 	}
 }
 body #profile #sourcesIsland{
-	backdrop-filter: blur(12px);
-	background: rgb(var(--surfaceRgb) / .78);
+	background: var(--surface);
 	border-radius: 1em;
-	box-shadow: 0 .1em .4em rgba(0, 0, 0, .06);
 	box-sizing: border-box;
 	display: flex;
 	flex-direction: column;
 	gap: .6em;
-	margin-top: 1em;
+	margin-top: 0;
 	padding: 1.25em;
 	&:empty{
 		display: none;
@@ -2346,103 +2232,6 @@ body #profile #header{
 	@media (max-width: 54em){
 		flex-wrap: wrap;
 	}
-	>#headerAbout{
-		align-self: stretch;
-		border-left: .1em solid rgb(var(--controlRgb) / .5);
-		display: flex;
-		flex: 1;
-		flex-direction: column;
-		gap: .5em;
-		min-width: 0;
-		padding-left: 1em;
-		@media (max-width: 54em){
-			border-left: none;
-			flex-basis: 100%;
-			padding-left: 0;
-		}
-		&:empty{
-			display: none;
-		}
-		&.blank{
-			border-left: none;
-			flex: none;
-			margin-left: auto;
-			padding-left: 0;
-		}
-		>.top{
-			align-items: flex-start;
-			display: flex;
-			gap: .5em;
-			justify-content: space-between;
-			>.aboutEdit{
-				border-radius: .25em;
-				color: var(--textMuted);
-				cursor: pointer;
-				flex: none;
-				font-size: .8em;
-				margin-left: auto;
-				opacity: 0;
-				padding: 0 .25em;
-				user-select: none;
-				@media (hover: none){
-					opacity: 1;
-				}
-				&:hover{
-					background: rgb(var(--controlRgb) / .3);
-					color: var(--text);
-				}
-			}
-		}
-		>.note{
-			line-height: 1.4;
-			overflow-wrap: anywhere;
-			white-space: pre-wrap;
-			&.collapsed{
-				-webkit-box-orient: vertical;
-				-webkit-line-clamp: 4;
-				display: -webkit-box;
-				line-clamp: 4;
-				overflow: hidden;
-			}
-			&:not(.collapsed){
-				max-height: 16em;
-				overflow-y: auto;
-				overscroll-behavior: contain;
-			}
-		}
-		>.note{
-			>a{
-				color: var(--blue);
-				text-decoration: none;
-				&:hover{
-					text-decoration: underline;
-				}
-			}
-			>.mention{
-				background: rgb(var(--controlRgb) / .3);
-				border-radius: .35em;
-				cursor: pointer;
-				padding: 0 .25em;
-				&:hover{
-					background: rgb(var(--controlRgb) / .55);
-				}
-			}
-		}
-		>.noteToggle{
-			color: var(--textMuted);
-			cursor: pointer;
-			font-size: .8em;
-			user-select: none;
-			width: fit-content;
-			&:hover{
-				color: var(--text);
-			}
-		}
-	}
-	&:hover>#headerAbout>.top>.aboutEdit,
-	>#headerAbout>.top>.aboutEdit:focus-visible{
-		opacity: 1;
-	}
 }
 body dialog form>.sourceIsland>#nameLinks,
 body dialog form>.sourceIsland>#dateLinks,
@@ -2497,34 +2286,6 @@ body dialog form>.sourceIsland textarea{
 	resize: none;
 }
 .extra,
-#places .entry>.source{
-	>a{
-		color: var(--blue);
-		text-decoration: none;
-		&:hover{
-			text-decoration: underline;
-		}
-	}
-	>.mention{
-		background: rgb(var(--controlRgb) / .3);
-		border-radius: .35em;
-		cursor: pointer;
-		padding: 0 .25em;
-		&:hover{
-			background: rgb(var(--controlRgb) / .55);
-		}
-	}
-}
-#places .entry:has(>.source){
-	flex-wrap: wrap;
-	>.source{
-		color: var(--textMuted);
-		flex-basis: 100%;
-		font-size: .85em;
-		overflow-wrap: anywhere;
-		white-space: pre-wrap;
-	}
-}
 body dialog#personDetailsDialog{
 	width: min(26em, calc(100vw - 2em));
 	form{
@@ -2679,7 +2440,7 @@ body dialog#personDetailsDialog{
 		}
 	}
 }
-body #profile #header>#headerAbout>.contacts{
+body #profile #headerAbout>.contacts{
 	align-items: center;
 	display: flex;
 	flex-wrap: wrap;
@@ -2928,28 +2689,8 @@ body #profile #header{
 		overflow-y: auto;
 		overscroll-behavior: contain;
 	}
-	>#headerAbout{
-		min-height: 0;
-		overflow-y: auto;
-		overscroll-behavior: contain;
-		@media (max-width: 54em){
-			flex: 0 0 100%;
-			height: 7em;
-			margin-left: 0;
-		}
-		&.blank{
-			@media (max-width: 54em){
-				flex: 0 0 100%;
-				margin-left: 0;
-			}
-		}
-		>.contacts .contactPill>.copiedTip{
-			bottom: auto;
-			top: 50%;
-			translate: -50% -50%;
-		}
-	}
 }
+body #toolbar #editButton,
 body #toolbar #mapButton,
 body #toolbar #treeButton{
 	animation: toolbarButtonRelease .5s;
@@ -4006,66 +3747,6 @@ body dialog#printDialog{
 /* Edit Mode: the Edit button and the Session Source box sit in the top right of the header island */
 body #profile #header{
 	position: relative;
-	>#headerAbout{
-		padding-top: 1.8em;
-	}
-	>#editControls{
-		align-items: center;
-		display: flex;
-		position: absolute;
-		right: .75em;
-		top: .75em;
-		z-index: 1;
-		>#editButton{
-			background: transparent;
-			border: .1em solid rgb(var(--controlRgb) / .8);
-			border-radius: 1em;
-			color: #808080;
-			cursor: pointer;
-			font: inherit;
-			font-size: .8em;
-			padding: .2em .9em;
-			&:hover,
-			&:focus-visible{
-				border-color: var(--text);
-				color: var(--text);
-			}
-			&[hidden]{
-				display: none;
-			}
-		}
-		>#sessionSource{
-			align-items: center;
-			display: flex;
-			gap: .4em;
-			&[hidden]{
-				display: none;
-			}
-			>input{
-				background: rgb(var(--controlRgb) / .2);
-				border: .1em solid rgb(var(--controlRgb) / .8);
-				border-radius: 1em;
-				font: inherit;
-				font-size: .8em;
-				outline: none;
-				padding: .25em .9em;
-				width: 18em;
-				&:focus{
-					border-color: var(--text);
-				}
-			}
-			>button{
-				background: var(--text);
-				border: none;
-				border-radius: 1em;
-				color: var(--textOnStrong);
-				cursor: pointer;
-				font: inherit;
-				font-size: .8em;
-				padding: .25em .9em;
-			}
-		}
-	}
 }
 
 /* Read-only: every way into an editor is hidden or inert, reading and following links stays as it was */
@@ -4073,7 +3754,6 @@ body:not(.editMode){
 	#profile #header #name>.delete,
 	#profile #headerAbout .aboutEdit,
 	#relations .heading>.action,
-	#places .heading>.action,
 	#lifeEvents .header>.heading>.action,
 	#relations .promote,
 	#lifeEvents .when>.edit,
@@ -4089,8 +3769,6 @@ body:not(.editMode){
 	#profile #lifespan .alert,
 	#relations .heading,
 	#relations .entry.empty,
-	#places .heading,
-	#places .entry.empty,
 	#lifeEvents .header>.heading,
 	#lifeEvents .content.custom{
 		cursor: default;
@@ -4099,7 +3777,7 @@ body:not(.editMode){
 }
 
 /* The modals that have sources are two islands in front of the blur, the data on the left and the sources on the right, the box for a new source stays at the top of its island and only the rows under it scroll */
-body dialog:is(#nameDialog, #dateDialog, #genderDialog, #relationsDialog, #placesDialog, #lifeEventDialog){
+body dialog:is(#nameDialog, #dateDialog, #genderDialog, #relationsDialog, #lifeEventDialog){
 	background: none;
 	backdrop-filter: none;
 	box-shadow: none;
@@ -4268,7 +3946,7 @@ body dialog:is(#nameDialog, #dateDialog, #genderDialog, #relationsDialog, #place
 	}
 }
 @media (max-width: 54em){
-	body dialog:is(#nameDialog, #dateDialog, #genderDialog, #relationsDialog, #placesDialog, #lifeEventDialog){
+	body dialog:is(#nameDialog, #dateDialog, #genderDialog, #relationsDialog, #lifeEventDialog){
 		max-height: calc(100dvh - 2em);
 		overflow-y: auto;
 		form{
@@ -4626,15 +4304,17 @@ body dialog#treeDialog{
 		--wingRgb: 36 40 48;
 		color-scheme: dark;
 		#header,
-		#relations,
+		#headerAbout,
+		#sourcesIsland,
 		#timeline,
 		#lifeEvents,
-		#places,
 		#directory,
 		#results,
 		#recent,
 		#exportNote,
 		#toolbar .pill,
+		#toolbar #search,
+		#toolbar #sessionSource,
 		dialog{
 			outline: 1px solid var(--hairline);
 			outline-offset: -1px;
@@ -4690,4 +4370,301 @@ body #toolbar #themeButton>.pill>.icon>svg.sun{
 	&.sun{
 		display: block;
 	}
+}
+
+/* The place of a life event is a link inside the row, it stays clickable in read-only mode, where the rest of an event of the user is inert */
+#lifeEvents .event .description>.placeLink{
+	border-radius: .25em;
+	color: var(--blue);
+	cursor: pointer;
+	&:hover,
+	&:focus-visible{
+		background: rgb(var(--controlRgb) / .3);
+		outline: none;
+		text-decoration: underline;
+	}
+}
+body:not(.editMode) #lifeEvents .content.custom>.description>.placeLink{
+	cursor: pointer;
+	pointer-events: auto;
+}
+
+/* The names of the family timeline can be reached by the keyboard, the name and its bar light up together */
+#timeline .barLabel.kbdFocus{
+	background: rgb(var(--controlRgb) / .3);
+	border-radius: .25em;
+}
+
+
+/* Hoisted: the note island and the Edit controls are no longer inside the header island, so their rules are written on their own ids, the content is the one they always had */
+body #profile #headerAbout{
+		align-self: stretch;
+		border-left: .1em solid rgb(var(--controlRgb) / .5);
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		gap: .5em;
+		min-width: 0;
+		padding-left: 1em;
+		@media (max-width: 54em){
+			border-left: none;
+			flex-basis: 100%;
+			padding-left: 0;
+		}
+		&:empty{
+			display: none;
+		}
+		&.blank{
+			border-left: none;
+			flex: none;
+			margin-left: auto;
+			padding-left: 0;
+		}
+		>.top{
+			align-items: flex-start;
+			display: flex;
+			gap: .5em;
+			justify-content: space-between;
+			>.aboutEdit{
+				border-radius: .25em;
+				color: var(--textMuted);
+				cursor: pointer;
+				flex: none;
+				font-size: .8em;
+				margin-left: auto;
+				opacity: 0;
+				padding: 0 .25em;
+				user-select: none;
+				@media (hover: none){
+					opacity: 1;
+				}
+				&:hover{
+					background: rgb(var(--controlRgb) / .3);
+					color: var(--text);
+				}
+			}
+		}
+		>.note{
+			line-height: 1.4;
+			overflow-wrap: anywhere;
+			white-space: pre-wrap;
+			&.collapsed{
+				-webkit-box-orient: vertical;
+				-webkit-line-clamp: 4;
+				display: -webkit-box;
+				line-clamp: 4;
+				overflow: hidden;
+			}
+			&:not(.collapsed){
+				max-height: 16em;
+				overflow-y: auto;
+				overscroll-behavior: contain;
+			}
+		}
+		>.note{
+			>a{
+				color: var(--blue);
+				text-decoration: none;
+				&:hover{
+					text-decoration: underline;
+				}
+			}
+			>.mention{
+				background: rgb(var(--controlRgb) / .3);
+				border-radius: .35em;
+				cursor: pointer;
+				padding: 0 .25em;
+				&:hover{
+					background: rgb(var(--controlRgb) / .55);
+				}
+			}
+		}
+		>.noteToggle{
+			color: var(--textMuted);
+			cursor: pointer;
+			font-size: .8em;
+			user-select: none;
+			width: fit-content;
+			&:hover{
+				color: var(--text);
+			}
+		}
+	}
+body #profile #headerAbout{
+		min-height: 0;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		@media (max-width: 54em){
+			flex: 0 0 100%;
+			height: 7em;
+			margin-left: 0;
+		}
+		&.blank{
+			@media (max-width: 54em){
+				flex: 0 0 100%;
+				margin-left: 0;
+			}
+		}
+		>.contacts .contactPill>.copiedTip{
+			bottom: auto;
+			top: 50%;
+			translate: -50% -50%;
+		}
+	}
+body #profile #headerAbout:hover>.top>.aboutEdit,
+body #profile #headerAbout>.top>.aboutEdit:focus-visible{
+	opacity: 1;
+}
+/* The profile is a grid of two columns, on the left the header island with the relations merged into it, shrunk to its content, and under it the island of the general note and the contacts, on the right the family timeline above the life events, which include the places, and the Edit controls on the top edge */
+body #profile{
+	&:not([hidden]){
+		align-items: start;
+		display: grid;
+		gap: 1em;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+		grid-template-rows: auto 1fr;
+		@media (max-width: 54em){
+			grid-template-columns: minmax(0, 1fr);
+			grid-template-rows: auto;
+		}
+	}
+	>#header{
+		grid-column: 1;
+		grid-row: 1;
+		@media (max-width: 54em){
+			grid-row: auto;
+		}
+	}
+	>#headerAbout{
+		grid-column: 1;
+		grid-row: 2;
+		@media (max-width: 54em){
+			grid-row: auto;
+		}
+	}
+	>#profileBody{
+		grid-column: 2;
+		grid-row: 1 / span 2;
+		margin-top: 0;
+		@media (max-width: 54em){
+			grid-column: 1;
+			grid-row: auto;
+			margin-top: 1em;
+		}
+	}
+}
+
+/* The header island, shrunk to its content, the silhouette and the details side by side and the relations under them behind a subtle divider */
+body #profile #header{
+	align-items: start;
+	display: grid;
+	gap: 1em 1.25em;
+	grid-template-columns: auto minmax(0, 1fr);
+	height: auto;
+	min-height: 0;
+	overflow: visible;
+	padding: 1.25em;
+	>.silhouette{
+		grid-column: 1;
+		grid-row: 1;
+		height: 7em;
+		width: 7em;
+	}
+	>#details{
+		grid-column: 2;
+		grid-row: 1;
+		max-height: none;
+		min-width: 0;
+		overflow: visible;
+	}
+	>#relations{
+		background: none;
+		border-radius: 0;
+		border-top: .1em solid rgb(var(--controlRgb) / .35);
+		grid-column: 1 / -1;
+		grid-row: 2;
+		padding: 1em 0 0;
+		&:empty{
+			display: none;
+		}
+	}
+}
+
+/* The island of the general note and the contacts */
+body #profile #headerAbout{
+	align-self: start;
+	background: var(--surface);
+	border-left: none;
+	border-radius: 1em;
+	margin-left: 0;
+	max-height: none;
+	overflow: visible;
+	padding: 1.25em;
+	width: 100%;
+	&:empty{
+		display: none;
+	}
+}
+body:not(.editMode) #profile #headerAbout.blank{
+	display: none;
+}
+
+/* Edit Mode is switched by the pencil right of the search bar, the session source box opens to the right of it while the mode is on */
+body #toolbar #editButton.active{
+	z-index: 3;
+	>.pill{
+		background: rgb(var(--surfaceRgb) / .95);
+		border-radius: 1em;
+		>.icon{
+			color: var(--text);
+		}
+		>.label{
+			opacity: 1;
+			padding-right: .75em;
+			width: auto;
+		}
+	}
+}
+body #toolbar #sessionSource{
+	backdrop-filter: blur(12px);
+	background: rgb(var(--surfaceRgb) / .95);
+	border-radius: .75em;
+	box-shadow: 0 .1em .4em rgba(0, 0, 0, .06);
+	cursor: default;
+	left: 50%;
+	opacity: 0;
+	padding: 0;
+	position: absolute;
+	top: calc(100% + .4em);
+	transition: opacity .2s, visibility 0s .2s;
+	translate: -50% 0;
+	visibility: hidden;
+	width: 20em;
+	z-index: 2;
+	&[hidden]{
+		display: none;
+	}
+	/* An invisible strip over the gap between the pencil and the box, part of the box, so the pointer never leaves the hover while it crosses the gap */
+	&:before{
+		bottom: 100%;
+		content: '';
+		height: .6em;
+		left: 0;
+		position: absolute;
+		right: 0;
+	}
+	>input{
+		background: none;
+		border: none;
+		box-sizing: border-box;
+		outline: none;
+		padding: .5em 1em;
+		width: 100%;
+	}
+}
+body #toolbar #editButton:hover>#sessionSource,
+body #toolbar #sessionSource:focus-within{
+	opacity: 1;
+	transition: opacity .2s, visibility 0s;
+	visibility: visible;
 }

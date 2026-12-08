@@ -413,6 +413,15 @@ function syncPartnerDatesFromForm(variant) {
 
 	relationsDateInputs.set(variant, typedInputs)
 
+	// The place of the marriage or the union is written to the source as typed, an empty box takes it off
+	let placeName = normalizePlaceName(document.getElementById(`relationsPlace`).value)
+
+	if(placeName == ``){
+		delete variant.place
+	} else {
+		variant.place = placeName
+	}
+
 	for(let dateKey of [`date`, `endDate`]){
 		let typedTexts = typedInputs[dateKey]
 
@@ -442,6 +451,9 @@ function syncPartnerDatesFromForm(variant) {
 
 // Fills the boxes of the dates from the selected source, a source with no dates empties them
 function fillPartnerDatesForm(variant) {
+	document.getElementById(`relationsPlace`).value = variant?.place ?? ``
+	document.getElementById(`relationsPlaceSuggestions`).innerHTML = ``
+
 	for(let [dateKey, prefix] of [[`date`, `relationsDate`], [`endDate`, `relationsEndDate`]]){
 		let typedTexts = variant ? getPartnerDateInputTexts(variant, dateKey) : {
 			day : ``,
@@ -475,6 +487,7 @@ function sanitizeRelationVariant(role, variant) {
 		...(variant.isAutoInferred !== true && variant.isConfirmed === true ? { isConfirmed : true } : {}),
 		...(date ? { date : date } : {}),
 		...(endDate ? { endDate : endDate } : {}),
+		...(role == `partners` && typeof variant.place == `string` && normalizePlaceName(variant.place) != `` ? { place : normalizePlaceName(variant.place) } : {}),
 		...(variant.hasConflict === true ? { hasConflict : true } : {})
 	}
 }

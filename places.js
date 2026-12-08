@@ -11,13 +11,6 @@ let placeKindLabels = {
 // The kinds that are a single event and so have one year, the other kinds are spans with a first and a last year, and the order of placeKinds is also the order of a life, which is the order the island lists the places in
 let singleEventPlaceKinds = [`born`, `died`, `buried`]
 
-// The dialog works on a copy of the list, so Cancel throws every change away, the years are kept as the text that was typed, so a half typed year is never lost, and they are only turned into numbers when the dialog is saved
-let placesDraft = {
-	personId : null,
-	entries : [],
-	selectedIndex : 0
-}
-
 // The place names that the suggestions under the name box offer right now, counted from the top, so a click knows which one it is
 let placeSuggestionNames = []
 
@@ -201,43 +194,13 @@ function migrateEventSignificancePlaceKey(person, oldKey, newKey) {
 	}
 }
 
-// What a person written into a file by hand or by an older version may hold is made safe, a person with no places left has no places property, the names are written the same way everywhere, so places that only differed in the spaces around a comma become one place, this is done when the page starts and when a file is imported
-function sanitizePlaces(person) {
-	if(person.places === undefined){
-		return
-	}
-
-	let places = []
-
-	for(let rawPlace of Array.isArray(person.places) ? person.places : []){
-		if(!isPlainObject(rawPlace)){
-			continue
-		}
-
-		let place = sanitizePlace(rawPlace)
-
-		if(!place){
-			continue
-		}
-
-		migrateEventSignificancePlaceKey(person, normalizeNameText(rawPlace.name), getPlaceKey(place.name))
-
-		places.push(place)
-	}
-
-	if(places.length == 0){
-		delete person.places
-	} else {
-		person.places = places
-	}
-}
 
 // Every place that is used by anyone, found by its normalised name, each one once, with the name as it was first written and everyone who has it, the people are looked at in the order of their ids so the answer never changes between two calls
 function getPlaceIndex() {
 	let placeIndex = new Map()
 
 	for(let [personId, person] of Object.entries(persons)){
-		for(let place of person.places ?? []){
+		for(let place of getPlaceEntries(person)){
 			let placeKey = getPlaceKey(place.name)
 
 			if(placeKey == ``){
@@ -294,242 +257,184 @@ function comparePlacesByLifeStage(firstEntry, secondEntry) {
 	return firstEntry.storedIndex - secondEntry.storedIndex
 }
 
-// A place of the island, the tooltip is the source as readable text, a native tooltip can not hold a link, so the source is also drawn as a line of the row with its mentions and addresses as links
-function buildPlaceEntryHtml(place, index) {
-	let yearsText = getPlaceYearsText(place, ` \u2013 `)
-	let titleAttribute = place.note ? ` title="${escapeHtml(getNotePlainText(place.note))}"` : ``
+// The kind of a unified event is read from its title, Born, Lived, Died and Buried are the kinds of a life, any other title is the kind other, so a custom title like Joined the army is an event of the kind other
+function getEventPlaceKind(event) {
+	let titleKey = normalizeNameText(event?.title ?? ``)
 
-	return `<div class="entry" data-place-index="${index}"${titleAttribute} onclick="openPlaceConnectionsDialog(${escapeHtml(JSON.stringify(place.name))})"><span class="name">${escapeHtml(place.name)}</span><span class="kind">${placeKindLabels[place.kind] ?? placeKindLabels.other}</span>${yearsText == `` ? `` : `<span class="years">${escapeHtml(yearsText)}</span>`}${place.note ? `<span class="source">${buildNoteHtml(place.note)}</span>` : ``}</div>`
+	return placeKinds.includes(titleKey) && titleKey != `other` ? titleKey : `other`
 }
 
-function clearPlaces() {
-	document.getElementById(`places`).innerHTML = ``
-}
-
-// The places of the person on screen are drawn in their own island under the relations and the timeline, with a heading that opens the dialog, the same as the lists of relations, an empty list is one dash that opens the same dialog
-function renderPlaces(personId) {
-	let person = persons[Number(personId)]
-
-	if(!person){
-		clearPlaces()
-
-		return
-	}
-
-	let places = person.places ?? []
-	let sortedPlaces = places
-		.map((place, storedIndex) => ({
-			place : place,
-			storedIndex : storedIndex
+// The events of a person that have a place, and the partner links that have a place, a marriage, written as the entries that the map, the audit, the search and the place connections read, { name, kind, title, fromYear, toYear, note, sourceAddedAt, links, eventId, event }, the places are no longer kept apart, a place is a part of a life event or of a marriage, so this is only a view and changing an entry changes nothing, the rename of a place writes to the event or the partner link that is in event
+function getPlaceEntries(person) {
+	let entries = (person?.customEvents ?? [])
+		.filter((event) => typeof event.place == `string` && event.place != ``)
+		.map((event) => ({
+			name : event.place,
+			kind : getEventPlaceKind(event),
+			title : event.title,
+			...(event.date?.year == null ? {} : { fromYear : event.date.year }),
+			...(event.endDate?.year == null ? {} : { toYear : event.endDate.year }),
+			...(event.note ? { note : event.note } : {}),
+			sourceAddedAt : event.sourceAddedAt ?? null,
+			links : event.links ?? [],
+			eventId : event.id,
+			event : event
 		}))
-		.sort(comparePlacesByLifeStage)
 
-	document.getElementById(`places`).innerHTML = `<div class="heading" onclick="openPlacesDialog()"><span>Places</span><span class="action">+ <u>e</u>dit</span></div><div class="entries">${places.length == 0 ? `<div class="entry empty" onclick="openPlacesDialog()">\u2013</div>` : sortedPlaces.map((sortedPlace) => buildPlaceEntryHtml(sortedPlace.place, sortedPlace.storedIndex)).join(``)}</div>`
-}
+	for(let entry of person?.relations?.partners ?? []){
+		for(let variant of entry.variants ?? []){
+			if(variant.isAutoInferred || typeof variant.place != `string` || variant.place == ``){
+				continue
+			}
 
-function getBlankPlaceDraft() {
-	return {
-		name : ``,
-		kind : `lived`,
-		fromYearText : ``,
-		toYearText : ``,
-		note : ``,
-		baselineNote : ``,
-		sourceAddedAt : null,
-		links : []
-	}
-}
-
-// A single event has one year, kept in the first box, a place saved with only a last year, which a single event used to be able to have, brings that year to the first box
-function getPlaceDraftFromPlace(place) {
-	let isSingleEvent = singleEventPlaceKinds.includes(place.kind)
-	let fromYear = isSingleEvent ? place.fromYear ?? place.toYear ?? null : place.fromYear ?? null
-	let toYear = isSingleEvent ? null : place.toYear ?? null
-
-	return {
-		name : place.name,
-		kind : place.kind,
-		fromYearText : fromYear == null ? `` : `${fromYear}`.padStart(4, `0`),
-		toYearText : toYear == null ? `` : `${toYear}`.padStart(4, `0`),
-		note : place.note ?? ``,
-		baselineNote : place.note ?? ``,
-		sourceAddedAt : place.sourceAddedAt ?? null,
-		links : [...place.links]
-	}
-}
-
-function getSelectedPlaceDraft() {
-	return placesDraft.entries[placesDraft.selectedIndex]
-}
-
-// The years of an entry of the dialog, written the same way as on the island, from the text that was typed
-function getPlaceDraftYearsText(entry) {
-	return getPlaceYearsText({
-		kind : entry.kind,
-		fromYear : entry.fromYearText == `` ? null : entry.fromYearText,
-		toYear : entry.toYearText == `` ? null : entry.toYearText
-	}, ` \u2013 `)
-}
-
-// What is wrong with an entry of the dialog, or an empty text, a place needs a name, a year that is typed needs 4 digits, and the first year cannot be after the last
-function getPlaceDraftIssue(entry) {
-	if(entry.name.trim() == ``){
-		return `A place needs a name.`
-	}
-
-	let isSingleEvent = singleEventPlaceKinds.includes(entry.kind)
-
-	for(let [label, yearText] of isSingleEvent ? [[`Year`, entry.fromYearText]] : [[`From year`, entry.fromYearText], [`To year`, entry.toYearText]]){
-		if(yearText != `` && !/^\d{4}$/.test(yearText)){
-			return `${label} needs 4 digits.`
+			entries.push({
+				name : variant.place,
+				kind : `other`,
+				title : variant.subtype == `married` ? `Married` : `Partnered`,
+				...(variant.date?.year == null ? {} : { fromYear : variant.date.year }),
+				...(variant.endDate?.year == null ? {} : { toYear : variant.endDate.year }),
+				...(variant.note ? { note : variant.note } : {}),
+				sourceAddedAt : variant.sourceAddedAt ?? null,
+				links : variant.links ?? [],
+				eventId : null,
+				event : variant
+			})
 		}
 	}
 
-	if(entry.fromYearText != `` && entry.toYearText != `` && Number(entry.fromYearText) > Number(entry.toYearText)){
-		return `From year is after To year.`
-	}
-
-	return ``
+	return entries
 }
 
-// An entry with nothing in it at all is not a place, so it is left out when the dialog is saved, which is what happens to the empty entry that the dialog opens with
-function isPlaceDraftBlank(entry) {
-	return entry.name.trim() == `` && entry.fromYearText == `` && entry.toYearText == `` && entry.note.trim() == `` && entry.links.length == 0
+// The events of a person that are the birth or the death, the ones titled Born or Died, they hold the place of the birth and of the death, and they follow the date of the header
+function getAnchorEvents(person, kind) {
+	return (person?.customEvents ?? []).filter((event) => getEventPlaceKind(event) == kind)
 }
 
-function showPlacesIssue(issue) {
-	document.getElementById(`placesIssue`).textContent = issue == `` ? `` : `\u26a0 ${issue}`
+// The place text of the birth or the death for the dialog of the dates, the first place that is written
+function getAnchorPlaceText(person, kind) {
+	return getAnchorEvents(person, kind).find((event) => event.place)?.place ?? ``
 }
 
-// The dialog opens on a copy of the places of the person on screen and on the entry that was asked for, a person with no places gets one empty entry so the boxes are ready to type in
-function openPlacesDialog(selectedIndex = 0) {
-	let personId = activeHistory.at(-1)
-	let person = persons[personId]
+// Writes the place of the birth or the death, a place is written on the first event that has one, or on a new event titled Born or Died, an empty place takes it off and an event that has nothing left, no date, no source, is removed
+function setAnchorPlace(person, kind, placeText) {
+	let placeName = normalizePlaceName(placeText)
+	let anchorEvents = getAnchorEvents(person, kind)
+	let anchorEvent = anchorEvents.find((event) => event.place) ?? anchorEvents[0]
 
-	if(!isEditMode || !person){
+	if(placeName != ``){
+		if(anchorEvent){
+			anchorEvent.place = placeName
+		} else {
+			person.customEvents = [...(person.customEvents ?? []), {
+				id : generateLifeEventId(),
+				title : kind == `born` ? `Born` : `Died`,
+				place : placeName,
+				links : []
+			}]
+		}
+
 		return
 	}
 
-	placesDraft.personId = personId
-	placesDraft.entries = (person.places ?? []).map(getPlaceDraftFromPlace)
-
-	if(placesDraft.entries.length == 0){
-		placesDraft.entries.push(getBlankPlaceDraft())
+	for(let event of anchorEvents){
+		delete event.place
 	}
 
-	placesDraft.selectedIndex = Math.min(Math.max(Number(selectedIndex) || 0, 0), placesDraft.entries.length - 1)
+	person.customEvents = (person.customEvents ?? []).filter((event) => !anchorEvents.includes(event) || event.date || event.endDate || event.note || (event.links ?? []).length > 0)
 
-	showPlacesIssue(``)
-	fillPlacesForm()
-	renderPlacesDialog()
-
-	document.getElementById(`placesDialog`).showModal()
+	if(person.customEvents.length == 0){
+		delete person.customEvents
+	}
 }
 
-function closePlaces() {
-	document.getElementById(`placesDialog`).close()
-}
-
-// Writes the boxes into the selected entry
-function syncPlaceFromForm() {
-	let entry = getSelectedPlaceDraft()
-
-	if(!entry){
+// The older version kept places apart on the person, each is moved into the life events once, when the page starts and when a file is imported, a place becomes an event with a title (Born, Lived, Died, Buried or Other), the year or years as dates, the place name, the source and its time, nothing is lost and a person with no places property is not touched, what was said about the significance of a place event follows the new event
+function sanitizePlaces(person) {
+	if(person.places === undefined){
 		return
 	}
 
-	entry.name = document.getElementById(`placeName`).value
+	let customEvents = Array.isArray(person.customEvents) ? person.customEvents : []
+	let usedIds = new Set(customEvents.filter(isPlainObject).map((customEvent) => customEvent.id))
 
-	if(singleEventPlaceKinds.includes(entry.kind)){
-		entry.fromYearText = document.getElementById(`placeYear`).value.trim()
-		entry.toYearText = ``
-	} else {
-		entry.fromYearText = document.getElementById(`placeFromYear`).value.trim()
-		entry.toYearText = document.getElementById(`placeToYear`).value.trim()
+	for(let rawPlace of Array.isArray(person.places) ? person.places : []){
+		if(!isPlainObject(rawPlace)){
+			continue
+		}
+
+		let place = sanitizePlace(rawPlace)
+
+		if(!place){
+			continue
+		}
+
+		let id = generateLifeEventId()
+
+		while(usedIds.has(id)){
+			id = generateLifeEventId()
+		}
+
+		usedIds.add(id)
+
+		let isSingleEvent = singleEventPlaceKinds.includes(place.kind)
+		let startYear = isSingleEvent ? place.fromYear ?? place.toYear ?? null : place.fromYear ?? null
+
+		// The place of a birth or a death follows the date of the header, so the year it was written with is only kept when the person has no such date
+		if(place.kind == `born` || place.kind == `died`){
+			let headerDate = null
+
+			try {
+				headerDate = getPreferredDate(person, place.kind == `born` ? `birth` : `death`)
+			} catch {
+				headerDate = null
+			}
+
+			if(headerDate?.year != null || (place.kind == `born` ? person.birth : person.death)?.year != null){
+				startYear = null
+			}
+		}
+		let endYear = isSingleEvent ? null : place.toYear ?? null
+
+		if(isPlainObject(person.eventSignificance)){
+			let placeYear = place.fromYear ?? place.toYear
+			let oldKeys = [
+				`place:${place.kind}:${normalizeNameText(place.name)}:${placeYear}`,
+				`place:${place.kind}:${getPlaceKey(place.name)}:${placeYear}`,
+				`burial:${normalizeNameText(place.name)}`,
+				`burial:${getPlaceKey(place.name)}`,
+				...(place.kind == `born` ? [`birth`] : place.kind == `died` ? [`death`] : [])
+			]
+
+			for(let oldKey of oldKeys){
+				if(person.eventSignificance[oldKey] === false){
+					person.eventSignificance[`custom:${id}`] = false
+
+					if(oldKey != `birth` && oldKey != `death`){
+						delete person.eventSignificance[oldKey]
+					}
+				}
+			}
+		}
+
+		customEvents.push({
+			id : id,
+			title : place.kind == `other` ? `Other` : placeKindLabels[place.kind],
+			date : startYear == null ? null : { year : startYear, month : null, day : null },
+			...(endYear == null ? {} : { endDate : { year : endYear, month : null, day : null } }),
+			place : place.name,
+			...(place.note ? { note : place.note } : {}),
+			...(place.note && place.sourceAddedAt ? { sourceAddedAt : place.sourceAddedAt } : {}),
+			links : place.links
+		})
 	}
 
-	entry.note = document.getElementById(`placeNote`).value
-	entry.links = readDynamicLinks(`placeLinks`)
-}
+	delete person.places
 
-// The boxes always show the selected entry, they are only filled when the selection changes so typing is never interrupted, the links are drawn with the rest of the editor
-function fillPlacesForm() {
-	let entry = getSelectedPlaceDraft()
-
-	document.getElementById(`placeName`).value = entry?.name ?? ``
-	document.getElementById(`placeYear`).value = entry?.fromYearText ?? ``
-	document.getElementById(`placeFromYear`).value = entry?.fromYearText ?? ``
-	document.getElementById(`placeToYear`).value = entry?.toYearText ?? ``
-	document.getElementById(`placeNote`).value = entry?.note ?? ``
-
-	setSourceListAddedAt(document.getElementById(`placeNote`), entry?.sourceAddedAt)
-
-	updatePlaceYearInputs()
-}
-
-// A single event shows one Year box and the other kinds show From year and To year, the boxes that are not shown are hidden with the style and not with the hidden attribute, because the rows are flex rows that would show anyway
-function updatePlaceYearInputs() {
-	let isSingleEvent = singleEventPlaceKinds.includes(getSelectedPlaceDraft()?.kind)
-
-	document.getElementById(`placeSingleYear`).style.display = isSingleEvent ? `` : `none`
-	document.getElementById(`placeYearRange`).style.display = isSingleEvent ? `none` : ``
-}
-
-function renderPlacesDialog() {
-	renderPlacesEntries()
-	renderPlaceKindChoices()
-	renderDynamicLinks(`placeLinks`, getSelectedPlaceDraft()?.links ?? [], () => updatePlacesDialog())
-	renderPlaceSuggestions()
-}
-
-// The entries of the dialog, the selected one is marked, a place with no name yet is called New place, and every entry can be removed
-function renderPlacesEntries() {
-	document.getElementById(`placesEntries`).innerHTML = `<div class="heading"><span>Entered places</span></div>${placesDraft.entries.map((entry, index) => {
-		let yearsText = getPlaceDraftYearsText(entry)
-
-		return `<div class="entry person${index == placesDraft.selectedIndex ? ` selected` : ``}" onclick="selectPlaceEntry(${index})"><span class="text">${escapeHtml(entry.name.trim() == `` ? `New place` : entry.name.trim())}</span><span class="meta">${placeKindLabels[entry.kind]}${yearsText == `` ? `` : ` \u00b7 ${escapeHtml(yearsText)}`}</span><span class="remove" onclick="removePlaceEntry(event, ${index})">remove</span></div>`
-	}).join(``)}`
-}
-
-function renderPlaceKindChoices() {
-	let selectedKind = getSelectedPlaceDraft()?.kind
-
-	document.getElementById(`placeKindChoices`).innerHTML = placeKinds
-		.map((kind, index) => `<div class="choice${kind === selectedKind ? ` selected` : ``}" onclick="choosePlaceKind(${index})">${placeKindLabels[kind]}</div>`)
-		.join(``)
-}
-
-// Changing the kind keeps what was typed, a single event takes the first year that there is, and a year that is still empty for a born or a died place is filled with the starred birth or death year of the person, so the year is only ever filled in when there is none, a span that is changed from a single event keeps its year as the first year
-function choosePlaceKind(index) {
-	syncPlaceFromForm()
-
-	let entry = getSelectedPlaceDraft()
-
-	if(!entry){
-		return
+	if(customEvents.length > 0){
+		person.customEvents = customEvents
 	}
-
-	entry.kind = placeKinds[index]
-
-	if(singleEventPlaceKinds.includes(entry.kind)){
-		entry.fromYearText = entry.fromYearText || entry.toYearText
-		entry.toYearText = ``
-	}
-
-	let personYearKind = entry.kind == `born` ? `birth` : entry.kind == `died` ? `death` : null
-	let personYear = personYearKind ? getPreferredDate(persons[placesDraft.personId], personYearKind)?.year : null
-
-	if(personYear != null && entry.fromYearText == ``){
-		entry.fromYearText = `${personYear}`.padStart(4, `0`)
-	}
-
-	showPlacesIssue(``)
-	fillPlacesForm()
-	renderPlacesEntries()
-	renderPlaceKindChoices()
 }
 
-// The normalised names of the places of the immediate relatives of a person, their parents, siblings, partners and children, each place once, a relative written down as plain text has no page and so no places, the person themselves is not counted
+// The place names that the Place box of the event dialog offers, the places of the immediate relatives of the person come first and say Family, then the others in alphabetical order, a name that is already typed in full is not offered again, and the number of people who use it is shown
 function getFamilyPlaceKeys(personId) {
 	let familyPlaceKeys = new Set()
 
@@ -541,7 +446,7 @@ function getFamilyPlaceKeys(personId) {
 				continue
 			}
 
-			for(let place of relative.places ?? []){
+			for(let place of getPlaceEntries(relative)){
 				familyPlaceKeys.add(getPlaceKey(place.name))
 			}
 		}
@@ -550,10 +455,24 @@ function getFamilyPlaceKeys(personId) {
 	return familyPlaceKeys
 }
 
-// The names that are already used anywhere in the database, and by the other entries of the dialog, which match what is typed, the places of the immediate relatives come first and say Family, then the others in alphabetical order, a name that is already typed in full is not offered again, and the number of people who use it is shown
+// Every box that takes a place, the one of an event, of a birth or a death, and of a marriage, offers the places that already exist, the box and the list under it are the ones of the last box that was typed in
+let placeSuggestionBox = {
+	inputId : `lifeEventPlace`,
+	suggestionsId : `lifeEventPlaceSuggestions`
+}
+
+function suggestPlaces(inputElement) {
+	placeSuggestionBox = {
+		inputId : inputElement.id,
+		suggestionsId : inputElement.dataset.suggestions
+	}
+
+	renderPlaceSuggestions()
+}
+
 function renderPlaceSuggestions() {
-	let suggestionsElement = document.getElementById(`placeSuggestions`)
-	let typedText = document.getElementById(`placeName`).value
+	let suggestionsElement = document.getElementById(placeSuggestionBox.suggestionsId)
+	let typedText = document.getElementById(placeSuggestionBox.inputId).value
 	let typedKey = getPlaceKey(typedText)
 
 	if(typedKey == ``){
@@ -563,33 +482,14 @@ function renderPlaceSuggestions() {
 		return
 	}
 
-	let knownPlaces = new Map()
-
-	for(let place of getPlaceIndex().values()){
-		knownPlaces.set(place.key, {
-			name : place.name,
-			personCount : place.personIds.size
-		})
-	}
-
-	for(let [index, entry] of placesDraft.entries.entries()){
-		let entryKey = getPlaceKey(entry.name)
-
-		if(index != placesDraft.selectedIndex && entryKey != `` && !knownPlaces.has(entryKey)){
-			knownPlaces.set(entryKey, {
-				name : entry.name.trim(),
-				personCount : 0
-			})
-		}
-	}
-
 	let typedTerms = typedKey.split(` `)
-	let familyPlaceKeys = getFamilyPlaceKeys(placesDraft.personId)
-	let suggestions = [...knownPlaces]
-		.filter(([placeKey]) => placeKey != typedKey && typedTerms.every((term) => placeKey.includes(term)))
-		.map(([placeKey, place]) => ({
-			...place,
-			isFamily : familyPlaceKeys.has(placeKey)
+	let familyPlaceKeys = getFamilyPlaceKeys(activeHistory.at(-1))
+	let suggestions = [...getPlaceIndex().values()]
+		.filter((place) => place.key != typedKey && typedTerms.every((term) => place.key.includes(term)))
+		.map((place) => ({
+			name : place.name,
+			personCount : place.personIds.size,
+			isFamily : familyPlaceKeys.has(place.key)
 		}))
 		.sort((firstPlace, secondPlace) => Number(secondPlace.isFamily) - Number(firstPlace.isFamily) || firstPlace.name.localeCompare(secondPlace.name))
 		.slice(0, 6)
@@ -601,6 +501,7 @@ function renderPlaceSuggestions() {
 		.join(``)
 }
 
+// Choosing a place fills the box and tells the dialog that the box changed, then the list is closed
 function choosePlaceSuggestion(index) {
 	let suggestionName = placeSuggestionNames[index]
 
@@ -608,12 +509,14 @@ function choosePlaceSuggestion(index) {
 		return
 	}
 
-	document.getElementById(`placeName`).value = suggestionName
+	let inputElement = document.getElementById(placeSuggestionBox.inputId)
 
-	syncPlaceFromForm()
-	showPlacesIssue(``)
-	renderPlacesEntries()
-	renderPlaceSuggestions()
+	inputElement.value = suggestionName
+
+	inputElement.dispatchEvent(new Event(`input`, { bubbles : true }))
+
+	placeSuggestionNames = []
+	document.getElementById(placeSuggestionBox.suggestionsId).innerHTML = ``
 }
 
 // Enter picks the first suggestion and never saves the dialog
@@ -624,114 +527,7 @@ function handlePlaceNameKey(event) {
 
 	event.preventDefault()
 
-	document.querySelector(`#placeSuggestions>.entry[data-place]`)?.click()
-}
-
-// Every keystroke keeps the selected entry up to date, and in the name box it lists the names that match
-function updatePlacesDialog(event) {
-	syncPlaceFromForm()
-	showPlacesIssue(``)
-	renderPlacesEntries()
-
-	if(event?.target.id == `placeName`){
-		renderPlaceSuggestions()
-	}
-}
-
-// Changing the selected entry keeps what was typed in the one that is left
-function selectPlaceEntry(index) {
-	syncPlaceFromForm()
-
-	placesDraft.selectedIndex = index
-
-	fillPlacesForm()
-	renderPlacesDialog()
-}
-
-// A new empty entry is added to the copy and selected, and the name box is ready to type in
-function addPlaceEntry() {
-	syncPlaceFromForm()
-
-	placesDraft.entries.push(getBlankPlaceDraft())
-
-	placesDraft.selectedIndex = placesDraft.entries.length - 1
-
-	fillPlacesForm()
-	renderPlacesDialog()
-	document.getElementById(`placeName`).focus()
-}
-
-// Takes an entry out of the copy, nothing is lost for good because Cancel throws the copy away, when the last one goes an empty one takes its place so the boxes stay ready, the click is stopped from reaching the row
-function removePlaceEntry(event, index) {
-	event.stopPropagation()
-	syncPlaceFromForm()
-
-	placesDraft.entries.splice(index, 1)
-
-	if(placesDraft.entries.length == 0){
-		placesDraft.entries.push(getBlankPlaceDraft())
-	}
-
-	if(index < placesDraft.selectedIndex){
-		placesDraft.selectedIndex -= 1
-	}
-
-	placesDraft.selectedIndex = Math.min(placesDraft.selectedIndex, placesDraft.entries.length - 1)
-
-	fillPlacesForm()
-	renderPlacesDialog()
-}
-
-// The empty entries are left out, an entry that is not valid stays open, is selected and says why, otherwise the places are written to the person, saved, which counts as a change for the backup note, and the page is drawn again
-function savePlaces(event) {
-	event.preventDefault()
-	syncPlaceFromForm()
-
-	let person = persons[placesDraft.personId]
-
-	if(!person){
-		return
-	}
-
-	let places = []
-
-	for(let [index, entry] of placesDraft.entries.entries()){
-		if(isPlaceDraftBlank(entry)){
-			continue
-		}
-
-		let issue = getPlaceDraftIssue(entry)
-
-		if(issue != ``){
-			placesDraft.selectedIndex = index
-
-			fillPlacesForm()
-			renderPlacesDialog()
-			showPlacesIssue(issue)
-
-			return
-		}
-
-		places.push(sanitizePlace({
-			name : entry.name,
-			kind : entry.kind,
-			fromYear : entry.fromYearText == `` ? null : Number(entry.fromYearText),
-			toYear : entry.toYearText == `` ? null : Number(entry.toYearText),
-			note : entry.note,
-			sourceAddedAt : getSourceAddedAt(entry.baselineNote ?? ``, entry.note, entry.sourceAddedAt),
-			links : entry.links
-		}))
-	}
-
-	if(places.length == 0){
-		delete person.places
-	} else {
-		person.places = places
-	}
-
-	saveData()
-	closePlaces()
-	viewPerson()
+	document.querySelector(`#${event.target.dataset.suggestions}>.entry[data-place]`)?.click()
 }
 
 // The year that a place is connected to a person, the year it started, else the year it ended, and when an event has no year at all the birth year of the person, so a person with no dated event still has a place in the order, nothing when there is no year anywhere
@@ -744,7 +540,7 @@ function buildPlaceEventMap() {
 	let eventMap = new Map()
 
 	for(let [personId, person] of Object.entries(persons)){
-		for(let [storedIndex, place] of (person.places ?? []).entries()){
+		for(let [storedIndex, place] of (getPlaceEntries(person)).entries()){
 			let placeKey = getPlaceKey(place.name)
 
 			if(placeKey == ``){
@@ -1027,7 +823,7 @@ function planPlaceRename(oldName, newName, shouldRenameSubPlaces) {
 	let personIds = new Set()
 
 	for(let [personId, person] of Object.entries(persons)){
-		for(let place of person.places ?? []){
+		for(let place of getPlaceEntries(person)){
 			let segments = getPlaceSegments(place.name)
 			let renamedName = getRenamedName(segments, segments.map(normalizeNameText))
 
@@ -1074,9 +870,7 @@ function applyPlaceRename(oldName, newName, shouldRenameSubPlaces) {
 	let plan = planPlaceRename(oldName, newName, shouldRenameSubPlaces)
 
 	for(let change of plan.changes){
-		migrateEventSignificancePlaceKey(change.person, getPlaceKey(change.oldName), getPlaceKey(change.newName))
-
-		change.place.name = change.newName
+		change.place.event.place = change.newName
 	}
 
 	for(let move of plan.moves){
@@ -1192,7 +986,7 @@ function buildPlaceConnectionHtml(connection) {
 		.map((place) => {
 			let yearsText = getPlaceYearsText(place, `\u2013`)
 
-			return `${placeKindLabels[place.kind] ?? placeKindLabels.other}${yearsText == `` ? `` : ` \u00b7 ${yearsText}`}`
+			return `${place.title ?? placeKindLabels[place.kind] ?? placeKindLabels.other}${yearsText == `` ? `` : ` \u00b7 ${yearsText}`}`
 		})
 		.join(`, `)
 
@@ -1602,7 +1396,7 @@ function buildMapPopupHtml(group) {
 				.map((connectionPlace) => {
 					let yearsText = getPlaceYearsText(connectionPlace, `\u2013`)
 
-					return `${placeKindLabels[connectionPlace.kind] ?? placeKindLabels.other}${yearsText == `` ? `` : ` ${yearsText}`}`
+					return `${connectionPlace.title ?? placeKindLabels[connectionPlace.kind] ?? placeKindLabels.other}${yearsText == `` ? `` : ` ${yearsText}`}`
 				})
 				.join(`, `)
 
@@ -1709,7 +1503,7 @@ function renderMapAllPlaces() {
 
 // The first place of a person that has a position, in the order of a life, so the line of a family starts where each person started
 function getMapPersonAnchor(personId) {
-	let places = (persons[personId]?.places ?? [])
+	let places = getPlaceEntries(persons[personId])
 		.map((place, storedIndex) => ({
 			place : place,
 			storedIndex : storedIndex
@@ -1766,7 +1560,7 @@ function renderMapJourney() {
 	mapState.boundsPoints = []
 	mapState.legendSteps = []
 
-	if(!person || (person.places ?? []).length == 0){
+	if(!person || (getPlaceEntries(person)).length == 0){
 		return {
 			pinCount : 0,
 			unmappedCount : 0,
@@ -1774,7 +1568,7 @@ function renderMapJourney() {
 		}
 	}
 
-	let steps = (person.places ?? [])
+	let steps = (getPlaceEntries(person))
 		.map((place, storedIndex) => ({
 			place : place,
 			storedIndex : storedIndex
@@ -1827,7 +1621,7 @@ function renderMapJourney() {
 			.map((step) => {
 				let yearsText = getPlaceYearsText(step.place, `\u2013`)
 
-				return `<div class="mapPopupRow"><span class="what">${step.number}</span><span class="who plain">${escapeHtml(placeKindLabels[step.place.kind] ?? placeKindLabels.other)} \u00b7 ${escapeHtml(step.place.name)}${yearsText == `` ? `` : ` \u00b7 ${escapeHtml(yearsText)}`}</span></div>`
+				return `<div class="mapPopupRow"><span class="what">${step.number}</span><span class="who plain">${escapeHtml(step.place.title ?? placeKindLabels[step.place.kind] ?? placeKindLabels.other)} \u00b7 ${escapeHtml(step.place.name)}${yearsText == `` ? `` : ` \u00b7 ${escapeHtml(yearsText)}`}</span></div>`
 			})
 			.join(``)
 		let marker = L.marker([group.lat, group.lng], {
@@ -1872,7 +1666,7 @@ function renderMapLegend() {
 		.map((step) => {
 			let yearsText = getPlaceYearsText(step.place, `\u2013`)
 
-			return `<div class="legendRow${step.coordinate ? `` : ` unmapped`}"${step.coordinate ? ` data-lat="${step.coordinate.lat}" data-lng="${step.coordinate.lng}" onclick="flyToMapLegendStep(this)"` : ``}><span class="number">${step.number}</span><span class="text">${escapeHtml(placeKindLabels[step.place.kind] ?? placeKindLabels.other)} \u00b7 ${escapeHtml(step.place.name)}${yearsText == `` ? `` : ` \u00b7 ${escapeHtml(yearsText)}`}</span></div>`
+			return `<div class="legendRow${step.coordinate ? `` : ` unmapped`}"${step.coordinate ? ` data-lat="${step.coordinate.lat}" data-lng="${step.coordinate.lng}" onclick="flyToMapLegendStep(this)"` : ``}><span class="number">${step.number}</span><span class="text">${escapeHtml(step.place.title ?? placeKindLabels[step.place.kind] ?? placeKindLabels.other)} \u00b7 ${escapeHtml(step.place.name)}${yearsText == `` ? `` : ` \u00b7 ${escapeHtml(yearsText)}`}</span></div>`
 		})
 		.join(``)
 }
@@ -2170,7 +1964,7 @@ function buildGeocodingQueue() {
 	let priorityKeys = new Set()
 
 	if(mapState.mode == `journey`){
-		for(let place of persons[activeHistory.at(-1)]?.places ?? []){
+		for(let place of getPlaceEntries(persons[activeHistory.at(-1)])){
 			priorityKeys.add(getPlaceKey(place.name))
 		}
 	} else if(mapState.focusPlaceName){
