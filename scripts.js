@@ -3058,13 +3058,15 @@ function openImportDialog() {
 	}
 
 	if(hasData){
-		rows.push(`<div class="warning">Importing replaces everything that is here.</div>`)
+		rows.push(`<div class="warning">Replacing deletes everything that is here. Merging keeps it and asks about every change to a person who is already here.</div>`)
 	}
 
 	document.getElementById(`importSummary`).innerHTML = rows.join(``)
 	document.getElementById(`importIssue`).textContent = ``
 	document.getElementById(`importExportFirst`).hidden = !hasData
 	document.getElementById(`importChoose`).classList.toggle(`replace`, hasData)
+	document.getElementById(`importChoose`).textContent = hasData ? `Replace with JSON file` : `Choose JSON file`
+	document.getElementById(`importMerge`).hidden = !hasData
 
 	if(!document.getElementById(`importDialog`).open){
 		document.getElementById(`importDialog`).showModal()
@@ -3075,7 +3077,9 @@ function closeImportDialog() {
 	document.getElementById(`importDialog`).close()
 }
 
-function chooseImportFile() {
+function chooseImportFile(mode = `replace`) {
+	importMode = mode
+
 	document.getElementById(`importInput`).click()
 }
 
@@ -3099,6 +3103,15 @@ async function readImportFile(event) {
 		}
 
 		validateImportData(data)
+
+		if(importMode == `merge`){
+			closeImportDialog()
+
+			await startMerge(data)
+
+			return
+		}
+
 		applyImport(data)
 	} catch(error) {
 		document.getElementById(`importIssue`).textContent = `\u26a0 ${error.message}`
@@ -5862,3 +5875,585 @@ if(window.matchMedia){
 }
 
 updateThemeButton()
+
+// Merging a file into the people that are already here, nothing is written until the very end, every person of the file is first matched with a person that is here or is made a new person, then every change to a person that already exists is shown on its own and accepted or skipped, and only then are the accepted changes written, Cancel at any step throws everything away, a person who is in the file and not here is added as a new person, because adding someone changes nobody who exists
+let importMode = `replace`
+let mergeButtonValues = []
+let mergeResolver = null
+let isMergeApplyToAll = false
+
+function copyJson(value) {
+	return JSON.parse(JSON.stringify(value))
+}
+
+// One dialog does every question of the merge, the answer is the value of the button that was pressed, and closing the dialog with Escape is the answer cancel
+function askMerge(options) {
+	document.getElementById(`mergeTitle`).textContent = options.title
+	document.getElementById(`mergeProgress`).textContent = options.progressText ?? ``
+	document.getElementById(`mergeBody`).innerHTML = options.bodyHtml
+	document.getElementById(`mergeApplyAllLabel`).hidden = !options.applyToAllText
+	document.getElementById(`mergeApplyAllText`).textContent = options.applyToAllText ?? ``
+	document.getElementById(`mergeApplyAll`).checked = false
+	document.getElementById(`mergeButtons`).innerHTML = options.buttons
+		.map((button, index) => `<button type="button"${button.isPrimary ? ` class="primary"` : ``} onclick="answerMerge(${index})">${escapeHtml(button.label)}</button>`)
+		.join(``)
+
+	mergeButtonValues = options.buttons.map((button) => button.value)
+
+	if(!document.getElementById(`mergeDialog`).open){
+		document.getElementById(`mergeDialog`).showModal()
+	}
+
+	return new Promise((resolve) => {
+		mergeResolver = resolve
+	})
+}
+
+function answerMerge(index) {
+	let resolve = mergeResolver
+
+	isMergeApplyToAll = !document.getElementById(`mergeApplyAllLabel`).hidden && document.getElementById(`mergeApplyAll`).checked
+
+	mergeResolver = null
+
+	resolve?.(mergeButtonValues[index])
+}
+
+function cancelMerge() {
+	let resolve = mergeResolver
+
+	mergeResolver = null
+
+	resolve?.(`cancel`)
+}
+
+function closeMergeDialog() {
+	document.getElementById(`mergeDialog`).close()
+}
+
+// A person on one line, the name and the years
+function describeMergePerson(person) {
+	let birthYear = getPreferredDate(person, `birth`)?.year
+	let deathYear = getPreferredDate(person, `death`)?.year
+	let yearsText = birthYear == null && deathYear == null ? `` : ` (${birthYear ?? `?`}\u2013${deathYear ?? (person.isDeceased === true ? `?` : ``)})`
+
+	return `${getNameLabel(person)}${yearsText}`
+}
+
+// The people here that a person of the file could be, they share a name, and where both have a year of birth or of death the years agree, the best ones come first, one with the same id and the same years is the best
+function getMergeCandidates(incomingPerson, incomingId) {
+	let incomingNameKeys = getPersonNameKeys(incomingPerson)
+	let candidates = []
+
+	for(let [existingId, existingPerson] of Object.entries(persons)){
+		let existingNameKeys = getPersonNameKeys(existingPerson)
+
+		if(![...incomingNameKeys].some((nameKey) => existingNameKeys.has(nameKey))){
+			continue
+		}
+
+		let birthComparison = compareYears(getPersonYears(existingPerson, `birth`), getPersonYears(incomingPerson, `birth`))
+		let deathComparison = compareYears(getPersonYears(existingPerson, `death`), getPersonYears(incomingPerson, `death`))
+
+		if(birthComparison == `differs` || deathComparison == `differs`){
+			continue
+		}
+
+		candidates.push({
+			personId : Number(existingId),
+			score : (birthComparison == `same` ? 2 : 0) + (deathComparison == `same` ? 2 : 0) + (Number(existingId) == incomingId ? 1 : 0)
+		})
+	}
+
+	return candidates.sort((firstCandidate, secondCandidate) => secondCandidate.score - firstCandidate.score || firstCandidate.personId - secondCandidate.personId)
+}
+
+// The text of a note or a source that the existing one does not have yet, only the lines that the existing text does not already have are added after it, nothing when there is nothing new
+function getMergeNoteAddition(existingNote, incomingNote) {
+	let existingText = `${existingNote ?? ``}`.trim()
+	let newLines = `${incomingNote ?? ``}`
+		.split(`\n`)
+		.map((line) => line.trim())
+		.filter((line) => line != `` && !existingText.includes(line))
+
+	if(newLines.length == 0){
+		return null
+	}
+
+	return existingText == `` ? newLines.join(`\n`) : `${existingText}\n${newLines.join(`\n`)}`
+}
+
+function getMergeDateKey(date) {
+	return `${date?.year ?? ``}-${date?.month ?? ``}-${date?.day ?? ``}`
+}
+
+// What the page works out is not carried over, a link that was only worked out is left to be worked out again here, and a link that was typed keeps what was typed
+function cleanMergeVariant(variant) {
+	let cleanVariant = copyJson(variant)
+
+	delete cleanVariant.derivedFrom
+	delete cleanVariant.inferenceId
+	delete cleanVariant.hasInference
+	delete cleanVariant.inferenceNote
+	delete cleanVariant.hasConflict
+
+	cleanVariant.isAutoInferred = false
+
+	return cleanVariant
+}
+
+// A relation entry of the file written for this database, the person it points to is the one it was matched with or added as, an entry that points to a person who was skipped is nothing, and an entry that was only worked out is nothing
+function copyMergeRelationEntry(entry, idMap) {
+	let keptVariants = (entry.variants ?? []).filter((variant) => !variant.isAutoInferred)
+
+	if(keptVariants.length == 0){
+		return null
+	}
+
+	let copy = {
+		variants : keptVariants.map(cleanMergeVariant),
+		preferredVariantIndex : Math.max(keptVariants.indexOf(entry.variants[entry.preferredVariantIndex]), 0)
+	}
+
+	if(entry.personId != null){
+		let mappedId = idMap.get(Number(entry.personId))
+
+		if(mappedId === undefined){
+			return null
+		}
+
+		copy.personId = mappedId
+	} else {
+		copy.text = entry.text
+	}
+
+	return copy
+}
+
+function getMergeRelationVariantKey(variant) {
+	return `${variant.subtype}|${getMergeDateKey(variant.date)}|${getMergeDateKey(variant.endDate)}|${getPlaceKey(variant.place ?? ``)}`
+}
+
+function getMergeEventKey(event) {
+	let kind = getEventPlaceKind(event)
+
+	if(kind == `born` || kind == `died`){
+		return `${kind}||${getPlaceKey(event.place ?? ``)}`
+	}
+
+	return `${normalizeNameText(event.title)}|${getMergeDateKey(event.date)}|${getMergeDateKey(event.endDate)}|${getPlaceKey(event.place ?? ``)}`
+}
+
+function describeMergeEvent(event) {
+	return [event.title, event.date ? formatDateText(event.date) : ``, event.endDate ? `to ${formatDateText(event.endDate)}` : ``, event.place ? `in ${event.place}` : ``].filter((part) => part != ``).join(` `)
+}
+
+// Every change that the person of the file would make to the person that is here, each one is { personId, heading, text, detail, apply }, a change only adds what is missing, the three kinds are a new value (a name, a date, a gender, a contact, a relation, a life event), a source that is missing on a value that is there, and the general note and cause of death
+function collectMergeChanges(existingId, existingPerson, incomingPerson, idMap, incomingPersons) {
+	let changes = []
+	let addChange = (heading, text, apply, detail = ``) => changes.push({
+		personId : existingId,
+		heading : heading,
+		text : text,
+		detail : detail,
+		apply : apply
+	})
+
+	// The lists of names, genders, births and deaths, a value that is there already is the same value when its key is the same
+	let variantLists = [
+		[`names`, `Name`, (variant) => variant.firstName || variant.lastName ? `${normalizeNameText(`${variant.firstName ?? ``} ${variant.lastName ?? ``}`)}|${normalizeNameText(variant.nickname)}|${normalizeNameText(variant.birthName)}` : ``, (variant) => `the name ${[variant.firstName, variant.nickname ? `\u2018${variant.nickname}\u2019` : ``, variant.lastName, variant.birthName ? `(n\u00e9e ${variant.birthName})` : ``].filter((part) => part).join(` `)}`],
+		[`gender`, `Gender`, (variant) => variant.value ?? ``, (variant) => `the gender ${variant.value}`],
+		[`birth`, `Birth`, (variant) => getMergeDateKey(variant) == `--` ? `` : getMergeDateKey(variant), (variant) => `the birth date ${formatDateText(variant)}`],
+		[`death`, `Death`, (variant) => getMergeDateKey(variant) == `--` ? `` : getMergeDateKey(variant), (variant) => `the death date ${formatDateText(variant)}`]
+	]
+
+	for(let [field, heading, getKey, describeVariant] of variantLists){
+		let existingVariants = existingPerson[field]?.variants ?? []
+		let seenKeys = new Set()
+
+		for(let variant of incomingPerson[field]?.variants ?? []){
+			let key = getKey(variant)
+
+			if(key == `` || seenKeys.has(key)){
+				continue
+			}
+
+			seenKeys.add(key)
+
+			let matchingVariant = existingVariants.find((existingVariant) => getKey(existingVariant) == key)
+
+			if(!matchingVariant){
+				addChange(heading, `Add ${describeVariant(variant)}`, () => {
+					if(!existingPerson[field]){
+						existingPerson[field] = {
+							preferredVariantIndex : 0,
+							variants : []
+						}
+					}
+
+					existingPerson[field].variants.push(copyJson(variant))
+				}, variant.note ?? ``)
+
+				continue
+			}
+
+			let noteAddition = getMergeNoteAddition(matchingVariant.note, variant.note)
+
+			if(noteAddition){
+				addChange(heading, `Add a source to ${describeVariant(matchingVariant)}`, () => {
+					matchingVariant.note = noteAddition
+				}, variant.note)
+			}
+		}
+	}
+
+	// Deceased with no date, and the cause of death
+	if(incomingPerson.isDeceased === true && existingPerson.isDeceased !== true && !getPreferredDate(existingPerson, `death`)){
+		addChange(`Death`, `Mark as deceased, the date is not known`, () => {
+			existingPerson.isDeceased = true
+		})
+	}
+
+	if((incomingPerson.causeOfDeath ?? ``) != `` && incomingPerson.causeOfDeath != existingPerson.causeOfDeath){
+		addChange(`Death`, (existingPerson.causeOfDeath ?? ``) == `` ? `Add the cause of death` : `Replace the cause of death`, () => {
+			existingPerson.causeOfDeath = incomingPerson.causeOfDeath
+		}, (existingPerson.causeOfDeath ?? ``) == `` ? incomingPerson.causeOfDeath : `Now: ${existingPerson.causeOfDeath}\nFile: ${incomingPerson.causeOfDeath}`)
+	}
+
+	// The general note
+	let generalNoteAddition = getMergeNoteAddition(existingPerson.note, incomingPerson.note)
+
+	if(generalNoteAddition){
+		addChange(`General note`, (existingPerson.note ?? ``).trim() == `` ? `Add the general note` : `Add to the general note`, () => {
+			existingPerson.note = generalNoteAddition
+
+			if(incomingPerson.noteSourceAddedAt && !existingPerson.noteSourceAddedAt){
+				existingPerson.noteSourceAddedAt = incomingPerson.noteSourceAddedAt
+			}
+		}, incomingPerson.note)
+	}
+
+	// Contacts
+	let getContactKey = (contact) => `${contact.type}|${`${contact.value}`.toLowerCase()}|${contact.isPast === true}`
+
+	for(let contact of incomingPerson.contacts ?? []){
+		if((existingPerson.contacts ?? []).some((existingContact) => getContactKey(existingContact) == getContactKey(contact))){
+			continue
+		}
+
+		addChange(`Contact`, `Add the ${contact.isPast ? `past ` : ``}contact ${contact.type}: ${contact.value}`, () => {
+			existingPerson.contacts = [...(existingPerson.contacts ?? []), copyJson(contact)]
+		})
+	}
+
+	// Relations, each entry points to a person of this database, or is a plain text
+	let roleNames = {
+		parents : `parent`,
+		siblings : `sibling`,
+		partners : `partner`,
+		children : `child`
+	}
+
+	for(let role of relationRoles){
+		for(let incomingEntry of incomingPerson.relations?.[role] ?? []){
+			let copy = copyMergeRelationEntry(incomingEntry, idMap)
+
+			if(!copy || copy.personId === existingId){
+				continue
+			}
+
+			let targetLabel = copy.personId == null ? copy.text : describeMergePerson(persons[copy.personId] ?? incomingPersons[incomingEntry.personId] ?? {})
+			let isSameEntry = (entry) => copy.personId == null ? entry.personId == null && normalizeNameText(entry.text) == normalizeNameText(copy.text) : entry.personId === copy.personId
+			let existingEntry = (existingPerson.relations?.[role] ?? []).find(isSameEntry)
+
+			if(!existingEntry){
+				let isLinkedElsewhere = copy.personId != null && relationRoles.some((otherRole) => otherRole != role && (existingPerson.relations?.[otherRole] ?? []).some((entry) => entry.personId === copy.personId))
+
+				if(isLinkedElsewhere){
+					continue
+				}
+
+				addChange(`Relation`, `Add ${roleNames[role]}: ${targetLabel}`, () => {
+					ensureRelations(existingPerson)
+
+					existingPerson.relations[role].push(copy)
+				}, copy.variants.map((variant) => [variant.subtype, variant.date ? formatDateText(variant.date) : ``, variant.place ? `in ${variant.place}` : ``].filter((part) => part != `` && part != `unknown`).join(` `)).filter((part) => part != ``).join(`\n`))
+
+				continue
+			}
+
+			for(let variant of copy.variants){
+				let matchingVariant = existingEntry.variants.find((existingVariant) => getMergeRelationVariantKey(existingVariant) == getMergeRelationVariantKey(variant))
+
+				if(!matchingVariant){
+					addChange(`Relation`, `Add a source for the ${roleNames[role]} ${targetLabel}: ${[variant.subtype, variant.date ? formatDateText(variant.date) : ``, variant.place ? `in ${variant.place}` : ``].filter((part) => part != `` && part != `unknown`).join(` `) || `no details`}`, () => {
+						existingEntry.variants.push(variant)
+					}, variant.note ?? ``)
+
+					continue
+				}
+
+				let noteAddition = getMergeNoteAddition(matchingVariant.note, variant.note)
+
+				if(noteAddition){
+					addChange(`Relation`, `Add a source to the ${roleNames[role]} ${targetLabel}`, () => {
+						matchingVariant.note = noteAddition
+					}, variant.note)
+				}
+			}
+		}
+	}
+
+	// Life events, with their places
+	for(let incomingEvent of incomingPerson.customEvents ?? []){
+		let eventKey = getMergeEventKey(incomingEvent)
+		let matchingEvent = (existingPerson.customEvents ?? []).find((existingEvent) => getMergeEventKey(existingEvent) == eventKey)
+
+		if(!matchingEvent){
+			addChange(`Life event`, `Add the life event ${describeMergeEvent(incomingEvent)}`, () => {
+				existingPerson.customEvents = [...(existingPerson.customEvents ?? []), {
+					...copyJson(incomingEvent),
+					id : generateLifeEventId()
+				}]
+			}, incomingEvent.note ?? ``)
+
+			continue
+		}
+
+		let noteAddition = getMergeNoteAddition(matchingEvent.note, incomingEvent.note)
+
+		if(noteAddition){
+			addChange(`Life event`, `Add a source to the life event ${describeMergeEvent(matchingEvent)}`, () => {
+				matchingEvent.note = noteAddition
+			}, incomingEvent.note)
+		}
+	}
+
+	return changes
+}
+
+// The mentions in the notes of the file point to the people of the file, so each is changed to the person it was matched with or added as, a person who was skipped is written as plain text
+function remapMergeMentions(incomingPersons, idMap) {
+	return JSON.parse(JSON.stringify(incomingPersons).replace(/@\[(\d+)\|([^\]]*)\]/g, (mentionText, mentionId, mentionName) => idMap.has(Number(mentionId)) ? `@[${idMap.get(Number(mentionId))}|${mentionName}]` : mentionName))
+}
+
+// Starts the merge with a file that was read and checked, the people of the file are put through the same cleaning as the people here, so both are in the same shape, then the questions begin
+async function startMerge(data) {
+	let incomingPersons = copyJson(data.persons)
+	let previousPersons = persons
+
+	persons = incomingPersons
+
+	try {
+		Object.values(persons).forEach(migrateDates)
+		Object.values(persons).forEach(migrateNames)
+		Object.values(persons).forEach(sanitizeGender)
+		Object.values(persons).forEach(removeLegacyImageData)
+		Object.values(persons).forEach(sanitizeRelations)
+		Object.values(persons).forEach(sanitizePlaces)
+		Object.values(persons).forEach(sanitizePersonExtras)
+		Object.values(persons).forEach(sanitizeContacts)
+		Object.values(persons).forEach(sanitizeLifeEvents)
+	} finally {
+		persons = previousPersons
+	}
+
+	let incomingIds = Object.keys(incomingPersons).map(Number).sort((firstId, secondId) => firstId - secondId)
+	let decisions = new Map()
+	let autoMatchedCount = 0
+	let askedCount = 0
+
+	// First, who is who, a person with the same id, the same name and years that agree is the same person without asking, anyone else who shares a name with someone here is asked about
+	for(let incomingId of incomingIds){
+		let incomingPerson = incomingPersons[incomingId]
+		let candidates = getMergeCandidates(incomingPerson, incomingId)
+
+		if(candidates.length == 0){
+			decisions.set(incomingId, { type : `new` })
+
+			continue
+		}
+
+		let isSure = candidates[0].personId == incomingId && (candidates.length == 1 || candidates[0].score > candidates[1].score)
+
+		if(isSure){
+			decisions.set(incomingId, { type : `match`, personId : incomingId })
+			autoMatchedCount += 1
+
+			continue
+		}
+
+		askedCount += 1
+
+		let shownCandidates = candidates.slice(0, 5)
+		let answer = await askMerge({
+			title : `Merge: who is this person?`,
+			progressText : `Person ${incomingIds.indexOf(incomingId) + 1} of ${incomingIds.length} in the file`,
+			bodyHtml : `<div class="mergeChange"><div class="mergeHeading">In the file</div><div>${escapeHtml(describeMergePerson(incomingPerson))}</div></div><div class="fine">${describeCount(candidates.length, `person here shares`, `people here share`)} this name and does not disagree on the years of birth and death.</div>`,
+			buttons : [
+				...shownCandidates.map((candidate, index) => ({
+					label : `Same as ${describeMergePerson(persons[candidate.personId])}`,
+					value : `match:${candidate.personId}`,
+					isPrimary : index == 0
+				})),
+				{ label : `Add as a new person`, value : `new` },
+				{ label : `Skip this person`, value : `skip` },
+				{ label : `Cancel merge`, value : `cancel` }
+			]
+		})
+
+		if(answer == `cancel`){
+			closeMergeDialog()
+
+			return
+		}
+
+		decisions.set(incomingId, answer.startsWith(`match:`) ? { type : `match`, personId : Number(answer.slice(6)) } : { type : answer })
+	}
+
+	// The ids, a matched person has the id of the person here, a new person gets the next free id
+	let idMap = new Map()
+	let nextId = Math.max(0, ...Object.keys(persons).map(Number)) + 1
+
+	for(let incomingId of incomingIds){
+		let decision = decisions.get(incomingId)
+
+		if(decision.type == `match`){
+			idMap.set(incomingId, decision.personId)
+		} else if(decision.type == `new`){
+			idMap.set(incomingId, nextId)
+
+			nextId += 1
+		}
+	}
+
+	let remappedPersons = remapMergeMentions(incomingPersons, idMap)
+	let newIds = incomingIds.filter((incomingId) => decisions.get(incomingId).type == `new`)
+	let skippedCount = incomingIds.filter((incomingId) => decisions.get(incomingId).type == `skip`).length
+	let matchedPairs = incomingIds.filter((incomingId) => decisions.get(incomingId).type == `match`).map((incomingId) => [incomingId, decisions.get(incomingId).personId])
+	let changes = []
+
+	for(let [incomingId, existingId] of matchedPairs){
+		changes.push(...collectMergeChanges(existingId, persons[existingId], remappedPersons[incomingId], idMap, remappedPersons))
+	}
+
+	// Then every change to a person that is here, one at a time
+	let acceptedChanges = []
+	let skippedChanges = 0
+
+	let answerForRest = null
+
+	for(let [index, change] of changes.entries()){
+		let answer = answerForRest ?? await askMerge({
+			applyToAllText : index < changes.length - 1 ? `Apply to all ${changes.length - index - 1} remaining changes` : ``,
+			title : `Merge: ${change.heading}`,
+			progressText : `Change ${index + 1} of ${changes.length}`,
+			bodyHtml : `<div class="mergeChange"><div class="mergeHeading">${escapeHtml(describeMergePerson(persons[change.personId]))}</div><div>${escapeHtml(change.text)}</div>${change.detail == `` ? `` : `<div class="mergeDetail">${escapeHtml(change.detail)}</div>`}</div>`,
+			buttons : [
+				{ label : `Accept`, value : `accept`, isPrimary : true },
+				{ label : `Skip`, value : `skip` },
+				{ label : `Cancel merge`, value : `cancel` }
+			]
+		})
+
+		if(answer == `cancel`){
+			closeMergeDialog()
+
+			return
+		}
+
+		if(isMergeApplyToAll && answerForRest === null && (answer == `accept` || answer == `skip`)){
+			answerForRest = answer
+		}
+
+		if(answer == `accept`){
+			acceptedChanges.push(change)
+		} else {
+			skippedChanges += 1
+		}
+	}
+
+	// Last, what will be written, and the last chance to throw it all away
+	let summaryRows = [
+		`<div>${describeCount(acceptedChanges.length, `change`, `changes`)} to people who are here</div>`,
+		`<div>${describeCount(newIds.length, `new person`, `new people`)} added</div>`,
+		`<div class="fine">${describeCount(autoMatchedCount, `person was`, `people were`)} matched by id and name without asking${askedCount > 0 ? `, ${askedCount} asked about` : ``}${skippedCount > 0 ? `, ${skippedCount} skipped` : ``}${skippedChanges > 0 ? `, ${describeCount(skippedChanges, `change`, `changes`)} skipped` : ``}</div>`
+	]
+	let finalAnswer = await askMerge({
+		title : `Merge: apply`,
+		progressText : ``,
+		bodyHtml : `<div class="mergeChange">${summaryRows.join(``)}</div>`,
+		buttons : [
+			{ label : `Apply merge`, value : `apply`, isPrimary : true },
+			{ label : `Cancel merge`, value : `cancel` }
+		]
+	})
+
+	if(finalAnswer != `apply`){
+		closeMergeDialog()
+
+		return
+	}
+
+	applyMerge(newIds, remappedPersons, idMap, acceptedChanges)
+
+	closeMergeDialog()
+}
+
+// Writes the new people and the accepted changes, the whole database is cleaned the same way as after an import, the relations are worked out again around everybody who was touched, and if the browser has no room the people are put back as they were
+function applyMerge(newIds, remappedPersons, idMap, acceptedChanges) {
+	let previousText = JSON.stringify(persons)
+	let touchedIds = new Set(acceptedChanges.map((change) => change.personId))
+
+	try {
+		for(let change of acceptedChanges){
+			change.apply()
+		}
+
+		for(let incomingId of newIds){
+			let newPerson = copyJson(remappedPersons[incomingId])
+			let newPersonId = idMap.get(incomingId)
+
+			if(newPerson.relations){
+				for(let role of relationRoles){
+					newPerson.relations[role] = (newPerson.relations[role] ?? []).map((entry) => copyMergeRelationEntry(entry, idMap)).filter((entry) => entry && entry.personId !== newPersonId)
+				}
+
+				delete newPerson.relations.blockedInferences
+			}
+
+			persons[newPersonId] = newPerson
+
+			touchedIds.add(newPersonId)
+		}
+
+		Object.values(persons).forEach(migrateDates)
+		Object.values(persons).forEach(migrateNames)
+		Object.values(persons).forEach(sanitizeGender)
+		Object.values(persons).forEach(removeLegacyImageData)
+		Object.values(persons).forEach(sanitizeRelations)
+		Object.values(persons).forEach(sanitizePlaces)
+		Object.values(persons).forEach(sanitizePersonExtras)
+		Object.values(persons).forEach(sanitizeContacts)
+		Object.values(persons).forEach(sanitizeLifeEvents)
+
+		for(let touchedId of touchedIds){
+			runRelationInference(touchedId)
+		}
+
+		rebuildPlainTextRelationIndex()
+		saveData()
+	} catch(error) {
+		persons = JSON.parse(previousText)
+
+		saveData()
+
+		closeImportDialog()
+		window.alert(`The merge could not be saved and nothing was changed. ${error.message}`)
+
+		return
+	}
+
+	closeImportDialog()
+	viewPerson()
+}

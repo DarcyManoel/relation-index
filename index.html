@@ -313,8 +313,18 @@
 				<div class="buttons">
 					<button type="button" id="importCancel" onclick="closeImportDialog()">Cancel</button>
 					<button type="button" id="importExportFirst" onclick="exportData()" hidden>Export first</button>
-					<button type="button" id="importChoose" onclick="chooseImportFile()">Choose JSON file</button>
+					<button type="button" id="importMerge" onclick="chooseImportFile(`merge`)" hidden>Merge JSON file</button>
+					<button type="button" id="importChoose" onclick="chooseImportFile(`replace`)">Choose JSON file</button>
 				</div>
+			</form>
+		</dialog>
+		<dialog id="mergeDialog" oncancel="event.preventDefault(); cancelMerge()">
+			<form onsubmit="event.preventDefault()">
+				<div class="title" id="mergeTitle"></div>
+				<div class="summary" id="mergeProgress"></div>
+				<div class="summary" id="mergeBody"></div>
+				<label class="checkbox" id="mergeApplyAllLabel" hidden><input id="mergeApplyAll" type="checkbox"><span id="mergeApplyAllText"></span></label>
+				<div class="buttons" id="mergeButtons"></div>
 			</form>
 		</dialog>
 		<dialog id="kinshipDialog">

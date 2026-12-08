@@ -1475,6 +1475,7 @@ body{
 		&#addRelationDialog,
 		&#auditDialog,
 		&#importDialog,
+		&#mergeDialog,
 		&#lifeEventDialog,
 		&#placeConnectionsDialog,
 		&#relationsDialog{
@@ -4667,4 +4668,32 @@ body #toolbar #sessionSource:focus-within{
 	opacity: 1;
 	transition: opacity .2s, visibility 0s;
 	visibility: visible;
+}
+
+/* The questions of the merge, the person or the change on top, the detail under it in a muted box */
+body dialog#mergeDialog{
+	#mergeButtons{
+		flex-wrap: wrap;
+	}
+	.mergeChange{
+		display: flex;
+		flex-direction: column;
+		gap: .5em;
+		>.mergeHeading{
+			color: var(--textMuted);
+			font-size: .8em;
+			letter-spacing: .1em;
+			text-transform: uppercase;
+		}
+		>.mergeDetail{
+			background: rgb(var(--controlRgb) / .2);
+			border-radius: .5em;
+			color: var(--textMuted);
+			font-size: .9em;
+			max-height: 10em;
+			overflow: auto;
+			padding: .5em .75em;
+			white-space: pre-wrap;
+		}
+	}
 }
