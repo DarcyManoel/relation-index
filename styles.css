@@ -4697,3 +4697,33 @@ body dialog#mergeDialog{
 		}
 	}
 }
+
+/* Text is not selected by clicking, double clicking, dragging or Select All anywhere on the page, dialogs included, every element says so itself because some browsers do not pass the rule on to children, a selection that does happen is not drawn, and the boxes that are typed in keep their selection */
+body,
+body *,
+body *::before,
+body *::after{
+	-webkit-touch-callout: none;
+	-webkit-user-select: none;
+	user-select: none;
+}
+body ::selection{
+	background: transparent;
+}
+body :is(input, textarea, [contenteditable], [contenteditable] *){
+	-webkit-user-select: text;
+	user-select: text;
+}
+body :is(input, textarea, [contenteditable])::selection{
+	background: Highlight;
+	color: HighlightText;
+}
+
+/* Every dialog hangs from one fixed distance below the top of the window, so it never jumps up and down when its height changes, and when it would be too tall to fit under that distance it scrolls inside itself */
+body dialog:is([open], :modal){
+	bottom: auto;
+	inset-block: 12dvh auto;
+	margin-block: 0;
+	max-height: calc(100dvh - 12dvh - 1.5em);
+	overflow-y: auto;
+}

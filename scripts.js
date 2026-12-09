@@ -6457,3 +6457,12 @@ function applyMerge(newIds, remappedPersons, idMap, acceptedChanges) {
 	closeImportDialog()
 	viewPerson()
 }
+
+// A selection never starts outside the boxes that are typed in, whatever the browser does with the style rules, a double click or a drag on text selects nothing
+document.addEventListener(`selectstart`, (event) => {
+	let targetElement = event.target instanceof Element ? event.target : event.target?.parentElement
+
+	if(!targetElement?.closest(`input, textarea, [contenteditable]`)){
+		event.preventDefault()
+	}
+})
