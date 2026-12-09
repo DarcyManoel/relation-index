@@ -3966,7 +3966,7 @@ body dialog:is(#nameDialog, #dateDialog, #genderDialog, #relationsDialog, #lifeE
 		}
 	}
 }
-body dialog#treeDialog{
+body :is(dialog#treeDialog, #treePrintSheet>.sheetPage){
 	background: rgb(var(--surfaceRgb) / .8);
 	height: calc(100dvh - 2em);
 	overflow: hidden;
@@ -4001,9 +4001,26 @@ body dialog#treeDialog{
 			&.close{
 				margin-left: auto;
 			}
+			&.iconButton{
+				align-items: center;
+				display: flex;
+				padding: .25em .6em;
+				>svg{
+					height: 1.1em;
+					width: 1.1em;
+				}
+			}
 			&[hidden]{
 				display: none;
 			}
+		}
+		>.treeOption{
+			align-items: center;
+			cursor: pointer;
+			display: flex;
+			font-size: .9em;
+			gap: .4em;
+			user-select: none;
 		}
 		>.hint{
 			color: var(--textMuted);
@@ -4125,6 +4142,7 @@ body dialog#treeDialog{
 					display: flex;
 					flex: none;
 					gap: .6em;
+					min-height: 5.6em;
 					padding: .6em .8em;
 					position: relative;
 					user-select: none;
@@ -4142,7 +4160,8 @@ body dialog#treeDialog{
 					&.wing{
 						background: rgb(var(--wingRgb) / .95);
 						border-radius: 0 .75em .75em 0;
-						font-size: .9em;
+						font-size: .85em;
+						min-height: 5.8em;
 						margin-left: -.6em;
 						padding-left: 1.4em;
 						width: 12.5em;
@@ -4726,4 +4745,105 @@ body dialog:is([open], :modal){
 	margin-block: 0;
 	max-height: calc(100dvh - 12dvh - 1.5em);
 	overflow-y: auto;
+}
+
+/* The tree as a poster, the sheet is only there while the tree is printed, on the screen it is not drawn, in the print it is the only thing on the page, on white paper with dark ink, the colours of the dark mode are put back to the colours of the light mode inside it so nothing is printed as a dark fill, and the cards have a thin outline and no shadow */
+body>#treePrintSheet{
+	display: none;
+}
+@media print{
+	html.treePrint,
+	html.treePrint body{
+		background: #ffffff !important;
+		height: auto !important;
+		overflow: visible !important;
+	}
+	html.treePrint body>*:not(#treePrintSheet){
+		display: none !important;
+	}
+	html.treePrint body>#treePrintSheet{
+		--controlRgb: 200 200 200;
+		--genderFemale: #b55674;
+		--genderMale: #4a76a8;
+		--genderNonBinary: #7b56b0;
+		--genderUnknown: #808080;
+		--hairline: transparent;
+		--surface: #ffffff;
+		--surfaceRgb: 255 255 255;
+		--text: #111111;
+		--textMuted: #555555;
+		--textOnStrong: #ffffff;
+		--wingRgb: 255 255 255;
+		-webkit-print-color-adjust: exact;
+		color: #111111;
+		display: block;
+		print-color-adjust: exact;
+		>.sheetPage{
+			background: #ffffff;
+			box-shadow: none;
+			break-after: page;
+			break-inside: avoid;
+			display: flex;
+			flex-direction: column;
+			overflow: hidden;
+			padding: 0;
+			&:last-child{
+				break-after: auto;
+			}
+			>.sheetHeader{
+				border-bottom: .3mm solid #999999;
+				display: flex;
+				flex: none;
+				flex-direction: column;
+				gap: 1mm;
+				margin-bottom: 3mm;
+				padding-bottom: 2mm;
+				>.sheetTitle{
+					font-size: 16pt;
+					font-weight: bold;
+				}
+				>.sheetMeta{
+					color: #555555;
+					font-size: 9pt;
+				}
+			}
+			>.sheetFooter{
+				border-top: .2mm solid #cccccc;
+				color: #777777;
+				flex: none;
+				font-size: 8pt;
+				margin-top: auto;
+				padding-top: 1.5mm;
+			}
+			>.treeBody{
+				flex: none;
+				>.treeViewport{
+					background: #ffffff;
+					border-radius: 0;
+					box-shadow: none;
+					overflow: hidden;
+					>.treeCanvas{
+						min-height: 0;
+						min-width: 0;
+						padding: 1em 2em;
+						.treeLines>path{
+							stroke: #666666;
+						}
+						.treeCard{
+							background: #ffffff;
+							border: .2mm solid #999999;
+							box-shadow: none;
+							&.wing{
+								background: #ffffff;
+							}
+							&.focus{
+								border: .6mm solid #111111;
+								box-shadow: none;
+							}
+						}
+					}
+				}
+			}
+		}
+	}
 }

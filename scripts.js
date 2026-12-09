@@ -4752,7 +4752,7 @@ document.addEventListener(`keydown`, (event) => {
 
 // The way in from the menu of the browser, with the options that the dialog would have started with, when the dialog already made the dossier it is kept as it is
 window.addEventListener(`beforeprint`, () => {
-	if(document.body.classList.contains(`dossierReady`)){
+	if(document.documentElement.classList.contains(`treePrint`) || document.body.classList.contains(`dossierReady`)){
 		return
 	}
 

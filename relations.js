@@ -4520,8 +4520,11 @@ new ResizeObserver(() => {
 
 // The close-up family tree, focusId is the person in the middle, startId is the person whose profile was on screen when the tree was opened so the tree can go back to them, the edges are the lines between two cards that the last render made
 let treeState = {
+	ancestorRows : 0,
+	descendantRows : 0,
 	edges : [],
 	focusId : null,
+	isDirectLineage : false,
 	isFirstRender : true,
 	startId : null
 }
@@ -4727,7 +4730,8 @@ function buildTreeLayout(focusId) {
 	let ancestorLevels = collectTreeLevels(focusId, `parents`, 3)
 	let descendantLevels = collectTreeLevels(focusId, `children`, 3)
 	let treeWindow = getTreeWindow(ancestorLevels.length, descendantLevels.length)
-	let siblingEntries = sortTreeEntriesByYear(getTreeLinkedEntries(focusId, `siblings`), (entry) => getTreeBirthYear(entry.personId))
+	// With Direct Lineage Only the brothers and sisters of the person in the middle are left out, the ancestors, the descendants and their partners stay
+	let siblingEntries = treeState.isDirectLineage ? [] : sortTreeEntriesByYear(getTreeLinkedEntries(focusId, `siblings`), (entry) => getTreeBirthYear(entry.personId))
 
 	Object.assign(layout, treeWindow)
 
@@ -5024,6 +5028,8 @@ function renderTree(shouldScroll = true) {
 	let layout = buildTreeLayout(treeState.focusId)
 
 	treeState.edges = layout.edges
+	treeState.ancestorRows = layout.ancestorRows
+	treeState.descendantRows = layout.descendantRows
 	canvasElement.innerHTML = `<svg class="treeLines" id="treeLines"></svg>${layout.html}`
 
 	drawTreeLines()
@@ -5042,13 +5048,228 @@ function openTreeDialog() {
 	treeState.focusId = treeState.startId
 	treeState.isFirstRender = true
 
+	document.getElementById(`treeDirectLineage`).checked = treeState.isDirectLineage
 	document.getElementById(`treeDialog`).showModal()
 
 	renderTree()
 }
 
 function closeTreeDialog() {
+	clearTreePrint()
+
 	document.getElementById(`treeDialog`).close()
+}
+
+function setTreeDirectLineage(isDirectLineage) {
+	treeState.isDirectLineage = isDirectLineage
+
+	renderTree()
+}
+
+// The tree on paper, the height of the tree decides the size, so the tree is always printed at a size that is easy to read and fits the height of one landscape page, a tree that is wider than a page goes on as many pages as it needs, side by side from the left, and each page ends in a gap between two cards where it can, so a card is not cut in two, the sheets are built from copies of the tree that is on the screen, with a heading and a date on each, the root gets the class treePrint and the page is set to landscape, so the print of the browser prints the sheets and not the dossier of the person, and afterprint takes all of it away again
+function printTree() {
+	let canvasElement = document.getElementById(`treeCanvas`)
+	let focusPerson = persons[treeState.focusId]
+
+	if(!focusPerson || !canvasElement.querySelector(`.treeCard`)){
+		return
+	}
+
+	// A dossier that is still prepared from an earlier print would hide the sheet and be printed in its place, so it is taken away first, and so is a sheet of an earlier print
+	clearPrintDossier()
+	clearTreePrint()
+
+	let probeElement = document.createElement(`div`)
+
+	probeElement.style.cssText = `height: 100mm; left: -9999px; position: absolute; visibility: hidden; width: 100mm;`
+
+	document.body.append(probeElement)
+
+	let pixelsPerMillimetre = probeElement.offsetWidth / 100
+
+	probeElement.remove()
+
+	// The part of a landscape A4 or Letter page that is left inside a margin of 10mm, the width and the height of a sheet, and the height under the heading and over the date, a smaller margin can be chosen in the print dialog
+	let pageWidthPixels = 255 * pixelsPerMillimetre
+	let pageHeightPixels = 184 * pixelsPerMillimetre
+	let areaHeightPixels = 154 * pixelsPerMillimetre
+	let treeWidthPixels = Math.max(canvasElement.scrollWidth, canvasElement.offsetWidth)
+	let treeHeightPixels = Math.max(canvasElement.scrollHeight, canvasElement.offsetHeight)
+	let heightScale = Math.min(areaHeightPixels / treeHeightPixels, 1.25)
+
+	// Where the tree is cut, a card is never cut in two, a cut is only made where no card of any row is across it, so only lines of the tree cross from one page to the next, the free places are the gaps between the cards
+	let cardBoxes = {}
+
+	for(let cardElement of canvasElement.querySelectorAll(`.treeCard[data-tree-key]`)){
+		cardBoxes[cardElement.dataset.treeKey] = getTreeCardBox(cardElement, canvasElement)
+	}
+
+	let cardRanges = Object.values(cardBoxes)
+		.map((box) => [box.left, box.left + box.width])
+		.sort((firstRange, secondRange) => firstRange[0] - secondRange[0])
+	let mergedRanges = []
+
+	for(let range of cardRanges){
+		let lastRange = mergedRanges.at(-1)
+
+		if(lastRange && range[0] < lastRange[1]){
+			lastRange[1] = Math.max(lastRange[1], range[1])
+		} else {
+			mergedRanges.push([...range])
+		}
+	}
+
+	// The cut for a page that starts at startPixels and may be sliceWidth wide, the furthest free place that is not too near the start, nothing when there is none
+	let findCut = (startPixels, sliceWidth) => {
+		let idealPixels = startPixels + sliceWidth
+		let bestPixels = null
+
+		for(let index = 1; index < mergedRanges.length; index += 1){
+			let gapStart = mergedRanges[index - 1][1]
+			let gapEnd = mergedRanges[index][0]
+
+			if(gapEnd - gapStart < 2 || gapStart >= idealPixels){
+				continue
+			}
+
+			let candidatePixels = idealPixels < gapEnd ? idealPixels : (gapStart + gapEnd) / 2
+
+			if(candidatePixels > startPixels + sliceWidth * .25 && (bestPixels === null || candidatePixels > bestPixels)){
+				bestPixels = candidatePixels
+			}
+		}
+
+		return bestPixels
+	}
+
+	let buildSlices = (scale) => {
+		let sliceWidth = pageWidthPixels / scale
+		let slices = []
+		let startPixels = 0
+		let isClean = true
+
+		while(startPixels < treeWidthPixels - 1){
+			if(treeWidthPixels - startPixels <= sliceWidth){
+				slices.push([startPixels, treeWidthPixels])
+
+				break
+			}
+
+			let cutPixels = findCut(startPixels, sliceWidth)
+
+			if(cutPixels === null){
+				isClean = false
+				cutPixels = startPixels + sliceWidth
+			}
+
+			slices.push([startPixels, cutPixels])
+
+			startPixels = cutPixels
+		}
+
+		return { isClean : isClean, scale : scale, slices : slices }
+	}
+
+	// If a page cannot end between two cards at the size that fits the height, the tree is printed a little smaller until every page can, down to 60 per cent of that size
+	let sliceResult = buildSlices(heightScale)
+
+	for(let factor = .95; !sliceResult.isClean && factor >= .6; factor -= .05){
+		sliceResult = buildSlices(heightScale * factor)
+	}
+
+	let scale = sliceResult.scale
+	let slices = sliceResult.slices
+	let sliceWidthPixels = pageWidthPixels / scale
+
+	let lifespanText = getTreeLifespanText(focusPerson)
+	let generationText = `${describeCount(treeState.ancestorRows, `generation`, `generations`)} of ancestors, ${describeCount(treeState.descendantRows, `generation`, `generations`)} of descendants`
+	let metaText = [lifespanText, generationText, treeState.isDirectLineage ? `direct lineage only` : ``].filter((part) => part != ``).join(` \u00b7 `)
+	let dateText = new Date().toLocaleDateString(undefined, { day : `numeric`, month : `long`, year : `numeric` })
+	let sheetElement = document.createElement(`div`)
+
+	sheetElement.id = `treePrintSheet`
+
+	for(let [sliceIndex, slice] of slices.entries()){
+		// On a page of several the window is as wide as the page, so the lines that go on to the next page are drawn to the edge of the paper, and the cards that begin after the cut are hidden, they are on the next page
+		let sliceWidth = slices.length == 1 ? slice[1] - slice[0] : sliceWidthPixels
+		let canvasCopy = canvasElement.cloneNode(true)
+
+		if(slices.length > 1){
+			for(let cardElement of canvasCopy.querySelectorAll(`.treeCard[data-tree-key]`)){
+				if(cardBoxes[cardElement.dataset.treeKey].left >= slice[1] - 1){
+					cardElement.style.visibility = `hidden`
+				}
+			}
+		}
+
+		for(let copiedElement of [canvasCopy, ...canvasCopy.querySelectorAll(`*`)]){
+			for(let attributeName of [`id`, `onclick`, `onkeydown`, `tabindex`]){
+				copiedElement.removeAttribute(attributeName)
+			}
+		}
+
+		canvasCopy.style.fontSize = getComputedStyle(canvasElement).fontSize
+		canvasCopy.style.height = `${treeHeightPixels}px`
+		canvasCopy.style.left = `${-slice[0]}px`
+		canvasCopy.style.width = `${treeWidthPixels}px`
+
+		let pageElement = document.createElement(`div`)
+
+		pageElement.className = `sheetPage`
+		pageElement.style.cssText = `height: ${pageHeightPixels}px; width: ${pageWidthPixels}px;`
+		pageElement.innerHTML = `<div class="sheetHeader"><div class="sheetTitle">Family Tree \u2014 ${escapeHtml(getNameLabel(focusPerson))}</div><div class="sheetMeta">${escapeHtml(metaText)}${slices.length > 1 ? ` \u00b7 Page ${sliceIndex + 1} of ${slices.length}` : ``}</div></div><div class="treeBody" style="height: ${treeHeightPixels}px; margin-bottom: ${-treeHeightPixels * (1 - scale)}px; margin-left: ${slices.length == 1 ? Math.max((pageWidthPixels - sliceWidth * scale) / 2, 0) : 0}px; transform: scale(${scale}); transform-origin: 0 0; width: ${sliceWidth}px;"><div class="treeViewport" style="height: ${treeHeightPixels}px; width: ${sliceWidth}px;"></div></div><div class="sheetFooter">Printed ${escapeHtml(dateText)}${slices.length > 1 ? ` \u00b7 Page ${sliceIndex + 1} of ${slices.length}` : ``}</div>`
+
+		pageElement.querySelector(`.treeViewport`).append(canvasCopy)
+		sheetElement.append(pageElement)
+	}
+
+	let pageStyleElement = document.createElement(`style`)
+
+	pageStyleElement.id = `treePrintPageStyle`
+	pageStyleElement.textContent = `@page{ size: landscape; margin: 10mm; }`
+
+	document.head.append(pageStyleElement)
+	document.body.append(sheetElement)
+	document.documentElement.classList.add(`treePrint`)
+
+	treePrintStartedAt = Date.now()
+
+	// The print starts a moment later so the sheets are drawn first, and some browsers say the print is over before it is, so the sheets are taken away a little after the print has ended, or when the page is used again
+	setTimeout(() => window.print(), 150)
+}
+
+let treePrintStartedAt = 0
+
+// Takes the sheet, the page setup and the class of the root away, it runs after the print and before a new one starts
+function clearTreePrint() {
+	document.getElementById(`treePrintSheet`)?.remove()
+	document.getElementById(`treePrintPageStyle`)?.remove()
+	document.documentElement.classList.remove(`treePrint`)
+}
+
+// The end of the print is read three ways, afterprint, the print media leaving, and the first use of the page after the print began, each takes the sheet away a little late, so the print itself is never cut short
+function clearTreePrintLater() {
+	if(!document.documentElement.classList.contains(`treePrint`)){
+		return
+	}
+
+	setTimeout(clearTreePrint, 500)
+}
+
+window.addEventListener(`afterprint`, clearTreePrintLater)
+
+window.matchMedia(`print`).addEventListener(`change`, (event) => {
+	if(!event.matches){
+		clearTreePrintLater()
+	}
+})
+
+for(let eventName of [`pointerdown`, `keydown`]){
+	document.addEventListener(eventName, () => {
+		if(document.documentElement.classList.contains(`treePrint`) && Date.now() - treePrintStartedAt > 1500){
+			clearTreePrint()
+		}
+	}, true)
 }
 
 function resetTreeFocus() {

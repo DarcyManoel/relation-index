@@ -433,6 +433,8 @@
 			<div class="treeHeader">
 				<div class="title" id="treeTitle">Family tree</div>
 				<button type="button" id="treeResetButton" onclick="resetTreeFocus()" hidden>Reset to Active Profile</button>
+				<label class="treeOption"><input type="checkbox" id="treeDirectLineage" onchange="setTreeDirectLineage(this.checked)"><span>Direct Lineage Only</span></label>
+				<button type="button" class="iconButton" id="treePrintButton" onclick="printTree()" title="Print / Save Tree" aria-label="Print / Save Tree"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6"/><path d="M6 18H4a1 1 0 0 1-1-1v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1h-2"/><path d="M6 14h12v7H6z"/></svg></button>
 				<span class="hint">Click a person to centre the tree on them, click the centred person to open their profile</span>
 				<button type="button" class="close" onclick="closeTreeDialog()">Close</button>
 			</div>
