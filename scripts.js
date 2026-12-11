@@ -4452,7 +4452,7 @@ renderDynamicLinks = (containerId, links, onChange) => {
 }
 
 // Every source of a person once, whichever record it is on, the names, the birth, the death, the gender, the relations, the places and the life events, a source that is on several records is listed once with every record that holds it, the key is the normalized text, so the same link in different case or with a slash at the end is the same source, and a note that the page worked out itself is not a source
-function addPersonSources(sourceMap, noteText, contextText) {
+function addPersonSources(sourceMap, noteText, contextText, stampedEntries = []) {
 	if(typeof noteText != `string`){
 		return
 	}
@@ -4467,11 +4467,20 @@ function addPersonSources(sourceMap, noteText, contextText) {
 		if(!sourceMap.has(sourceKey)){
 			sourceMap.set(sourceKey, {
 				text : sourceText.trim(),
-				contexts : new Set()
+				contexts : new Set(),
+				latestAddedAt : null
 			})
 		}
 
-		sourceMap.get(sourceKey).contexts.add(contextText)
+		let source = sourceMap.get(sourceKey)
+		let addedAt = findSourceEntryAddedAt(stampedEntries, sourceText)
+
+		source.contexts.add(contextText)
+
+		// The most recent time this source was used anywhere on the person, ISO texts sort in time order
+		if(isValidSourceAddedAt(addedAt) && (source.latestAddedAt === null || addedAt > source.latestAddedAt)){
+			source.latestAddedAt = addedAt
+		}
 	}
 }
 
@@ -4487,7 +4496,7 @@ function collectNodeSources(sourceMap, node, contextText) {
 	}
 
 	if(!node.isAutoInferred && !`${node.note}`.includes(`computationally inferred`)){
-		addPersonSources(sourceMap, node.note, contextText)
+		addPersonSources(sourceMap, node.note, contextText, node.sourceEntries)
 	}
 
 	for(let [key, value] of Object.entries(node)){
@@ -4535,7 +4544,12 @@ function renderSourcesIsland() {
 
 	let sources = collectPersonSources(person)
 
-	islandElement.innerHTML = sources.length == 0 ? `` : `<div class="heading"><span>Sources</span><span class="count">${sources.length}</span></div>${sources.map((source) => `<div class="sourceRow"><div class="sourceText">${buildNoteHtml(source.text)}</div><div class="sourceUsed">${[...source.contexts].map((contextText) => escapeHtml(contextText)).join(` \u00b7 `)}</div></div>`).join(``)}`
+	islandElement.innerHTML = sources.length == 0 ? `` : `<div class="heading"><span>Sources</span><span class="count">${sources.length}</span></div>${sources.map((source) => `<div class="sourceRow"><div class="sourceText">${buildNoteHtml(source.text)}</div><div class="sourceUsed">${[...source.contexts].map((contextText) => escapeHtml(contextText)).join(` \u00b7 `)}</div>${buildSourceLatestHtml(source.latestAddedAt)}</div>`).join(``)}`
+}
+
+// The grey line under a source of the island, the most recent time it was added to anything of the person, nothing when it was never dated
+function buildSourceLatestHtml(isoText) {
+	return isValidSourceAddedAt(isoText) ? `<span class="sourceAddedAt">Last used ${escapeHtml(formatSourceAddedAt(isoText))}</span>` : ``
 }
 
 let previousViewPerson = viewPerson
@@ -5884,7 +5898,7 @@ function installNameCueWrappers() {
 		}
 	}
 
-	// The line under a source of the relations dialog is the page's own line with what it works out, such as the dates of a marriage, drawn from the source without its note, and under it every source of the note on a line of its own, with mentions and web addresses drawn like every other source, so no source ever shares the line of the dates
+	// The line under an entry of the relations dialog is the page's own line with what it works out, such as the dates of a marriage, drawn without the sources, which are only shown on the right
 	let originalBuildRelationVariantExtraHtml = buildRelationVariantExtraHtml
 
 	buildRelationVariantExtraHtml = (variant) => {
@@ -5893,9 +5907,8 @@ function installNameCueWrappers() {
 			note : null,
 			links : []
 		})
-		let hasSources = typeof variant.note == `string` && variant.note.trim() != ``
-
-		return `${detailHtml}${hasSources ? `<span class="extra sourceList">${buildNoteHtml(variant.note)}</span>` : ``}`
+		// The sources and their moments belong to the island of the sources on the right only, so the list of entries on the left shows the details of the link and nothing of its sources
+		return detailHtml
 	}
 
 	// A birth that was never entered is drawn like a death that is known to exist but has no date, as a question mark and not as a dash, the date is the blank date of the page, so the click still opens the birth dialog
