@@ -6257,6 +6257,35 @@ function getMergeNoteAddition(existingNote, incomingNote) {
 	return existingText == `` ? newLines.join(`\n`) : `${existingText}\n${newLines.join(`\n`)}`
 }
 
+// The sources of the file that a record here does not have yet, one entry for each source block, a source that is the same apart from case, spaces or a slash at the end is never listed twice, and the new ones go first because the newest source is always the first, nothing when there is nothing new
+function getMergeSourceAddition(existingNote, incomingNote) {
+	let existingTexts = splitSourceEntryTexts(existingNote)
+	let newTexts = splitSourceEntryTexts(incomingNote).filter((text) => !existingTexts.some((existingText) => normalizeSourceKey(existingText) == normalizeSourceKey(text)))
+
+	if(newTexts.length == 0){
+		return null
+	}
+
+	return [...newTexts, ...existingTexts].join(`\n---\n`)
+}
+
+// After the note of a record took the sources of the file, every entry keeps the moment it had here, and an entry that has none here takes the moment that the file has for the same text, so a backup never loses a moment and never gives one to an entry that had none anywhere
+function mergeSourceEntryStamps(targetRecord, incomingRecord, isLines = false) {
+	let fieldName = isLines ? `noteSourceEntries` : `sourceEntries`
+	let legacyFieldName = isLines ? `noteSourceAddedAt` : `sourceAddedAt`
+	let incomingEntries = reconcileSourceEntries(incomingRecord.note ?? ``, incomingRecord[fieldName], incomingRecord[legacyFieldName], isLines)
+	let entries = reconcileSourceEntries(targetRecord.note ?? ``, targetRecord[fieldName], targetRecord[legacyFieldName], isLines).map((entry) => {
+		let incomingAddedAt = entry.addedAt ? null : findSourceEntryAddedAt(incomingEntries, entry.text)
+
+		return incomingAddedAt ? {
+			text : entry.text,
+			addedAt : incomingAddedAt
+		} : entry
+	})
+
+	writeSourceEntries(targetRecord, entries, fieldName)
+}
+
 function getMergeDateKey(date) {
 	return `${date?.year ?? ``}-${date?.month ?? ``}-${date?.day ?? ``}`
 }
@@ -6371,11 +6400,13 @@ function collectMergeChanges(existingId, existingPerson, incomingPerson, idMap, 
 				continue
 			}
 
-			let noteAddition = getMergeNoteAddition(matchingVariant.note, variant.note)
+			let noteAddition = getMergeSourceAddition(matchingVariant.note, variant.note)
 
 			if(noteAddition){
 				addChange(heading, `Add a source to ${describeVariant(matchingVariant)}`, () => {
 					matchingVariant.note = noteAddition
+
+					mergeSourceEntryStamps(matchingVariant, variant)
 				}, variant.note)
 			}
 		}
@@ -6401,9 +6432,7 @@ function collectMergeChanges(existingId, existingPerson, incomingPerson, idMap, 
 		addChange(`General note`, (existingPerson.note ?? ``).trim() == `` ? `Add the general note` : `Add to the general note`, () => {
 			existingPerson.note = generalNoteAddition
 
-			if(incomingPerson.noteSourceAddedAt && !existingPerson.noteSourceAddedAt){
-				existingPerson.noteSourceAddedAt = incomingPerson.noteSourceAddedAt
-			}
+			mergeSourceEntryStamps(existingPerson, incomingPerson, true)
 		}, incomingPerson.note)
 	}
 
@@ -6467,11 +6496,13 @@ function collectMergeChanges(existingId, existingPerson, incomingPerson, idMap, 
 					continue
 				}
 
-				let noteAddition = getMergeNoteAddition(matchingVariant.note, variant.note)
+				let noteAddition = getMergeSourceAddition(matchingVariant.note, variant.note)
 
 				if(noteAddition){
 					addChange(`Relation`, `Add a source to the ${roleNames[role]} ${targetLabel}`, () => {
 						matchingVariant.note = noteAddition
+
+						mergeSourceEntryStamps(matchingVariant, variant)
 					}, variant.note)
 				}
 			}
@@ -6483,11 +6514,13 @@ function collectMergeChanges(existingId, existingPerson, incomingPerson, idMap, 
 		let existingPhoto = (existingPerson.photos ?? []).find((candidatePhoto) => candidatePhoto.id == incomingPhoto.id)
 
 		if(existingPhoto){
-			let noteAddition = getMergeNoteAddition(existingPhoto.note, incomingPhoto.note)
+			let noteAddition = getMergeSourceAddition(existingPhoto.note, incomingPhoto.note)
 
 			if(noteAddition){
 				addChange(`Photo`, `Add a source to a photo${incomingPhoto.year == null ? `` : ` from ${[incomingPhoto.day, incomingPhoto.month, incomingPhoto.year].filter((part) => part != null).join(`/`)}`}`, () => {
 					existingPhoto.note = noteAddition
+
+					mergeSourceEntryStamps(existingPhoto, incomingPhoto)
 				}, incomingPhoto.note)
 			}
 
@@ -6524,11 +6557,13 @@ function collectMergeChanges(existingId, existingPerson, incomingPerson, idMap, 
 			continue
 		}
 
-		let noteAddition = getMergeNoteAddition(matchingEvent.note, incomingEvent.note)
+		let noteAddition = getMergeSourceAddition(matchingEvent.note, incomingEvent.note)
 
 		if(noteAddition){
 			addChange(`Life event`, `Add a source to the life event ${describeMergeEvent(matchingEvent)}`, () => {
 				matchingEvent.note = noteAddition
+
+				mergeSourceEntryStamps(matchingEvent, incomingEvent)
 			}, incomingEvent.note)
 		}
 	}
