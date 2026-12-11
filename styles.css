@@ -1369,6 +1369,10 @@ body{
 						&.kbdFocus{
 							background: rgb(var(--controlRgb) / .3);
 						}
+						&.locked{
+							background: rgb(var(--controlRgb) / .22);
+							box-shadow: inset .2em 0 0 var(--textMuted);
+						}
 						>.badge{
 							--ink: var(--genderUnknown);
 							--tint: rgb(var(--controlRgb) / .3);
@@ -2588,6 +2592,66 @@ body #directory>.constellation{
 			left: 0;
 			position: sticky;
 			z-index: 2;
+		}
+	}
+	>.path{
+		align-items: center;
+		background: rgb(var(--controlRgb) / .12);
+		border-radius: .75em;
+		display: flex;
+		flex-wrap: wrap;
+		font-size: .85em;
+		gap: .2em .4em;
+		min-height: 1.5em;
+		padding: .35em .75em;
+		>.idle,
+		>.note{
+			color: var(--textMuted);
+		}
+		>.arrow{
+			color: var(--textMuted);
+			user-select: none;
+			&.partner{
+				color: var(--blue);
+				font-weight: bold;
+			}
+		}
+		>.step{
+			border-radius: .5em;
+			cursor: pointer;
+			padding: 0 .3em;
+			&:hover{
+				background: rgb(var(--controlRgb) / .3);
+			}
+			&.start{
+				font-weight: 600;
+			}
+			&.end{
+				font-weight: bold;
+			}
+			&.locked{
+				text-decoration: underline;
+				text-underline-offset: .2em;
+			}
+			>.lifespan{
+				color: var(--textMuted);
+				font-weight: normal;
+			}
+		}
+		>.clearLock{
+			background: rgb(var(--controlRgb) / .3);
+			border-radius: 1em;
+			color: var(--textMuted);
+			cursor: pointer;
+			line-height: 1.5;
+			margin-left: auto;
+			padding: 0 .7em;
+			user-select: none;
+			white-space: nowrap;
+			&:hover{
+				background: rgb(var(--controlRgb) / .5);
+				color: var(--text);
+			}
 		}
 	}
 	>.status{

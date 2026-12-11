@@ -3341,6 +3341,11 @@ let directoryHighlight = null
 // How far the rings of the highlight stand off the dots
 let constellationFamilyCirclePaddingPixels = 9
 
+// The person that a click on a dot or on a row of the list has locked, the path from the person on screen to them stays drawn while the pointer is elsewhere, a second click on the same person opens them, null when nobody is locked, the lock is dropped whenever the directory closes or opens, and the links that the path can follow, who is linked to whom, which is worked out once for each picture and dropped when the picture is made again, and the text of the strip under the picture as it was last drawn, so the strip is only written again when it changed
+let lockedConstellationPersonId = null
+let constellationPathAdjacency = null
+let constellationPathStripHtml = null
+
 // The person under the pointer on the picture, the dot that is closest to the pointer, within the snap distance, the distance is wider than the dot, so a small dot is easy to aim at, and the pointer can be anywhere near it, the label that says who the dot is, and how much the rest of the picture fades while a person is under the pointer, the person and their parents, siblings, partners and children stay as they are, everybody else, in the same tree and in the other trees, fades to the same low strength
 let hoveredConstellationPersonId = null
 let constellationSnapRadiusPixels = 16
@@ -3930,6 +3935,230 @@ function syncDirectoryHighlight() {
 	paintConstellation()
 }
 
+// A link counts for the path when a typed source holds it or when a source that the page worked out holds it and was not questioned, a link whose every source was questioned is going to go anyway, so it is not followed, a link the user took away is not on the list at all, and a link is followed in both directions, whichever of the two people it was written on
+function isConstellationPathEntryActive(entry) {
+	return !Array.isArray(entry.variants) || getManualVariants(entry).length > 0 || getUnquestionedInferences(entry).length > 0
+}
+
+function buildConstellationPathAdjacency() {
+	let adjacency = new Map()
+
+	for(let personId of Object.keys(persons).map(Number).sort((firstId, secondId) => firstId - secondId)){
+		adjacency.set(personId, new Set())
+	}
+
+	for(let [personKey, person] of Object.entries(persons)){
+		let personId = Number(personKey)
+
+		for(let role of relationRoles){
+			for(let entry of person.relations?.[role] ?? []){
+				let relativeId = entry.personId == null ? null : Number(entry.personId)
+
+				if(relativeId == null || relativeId == personId || !adjacency.has(relativeId) || !isConstellationPathEntryActive(entry)){
+					continue
+				}
+
+				adjacency.get(personId).add(relativeId)
+				adjacency.get(relativeId).add(personId)
+			}
+		}
+	}
+
+	return adjacency
+}
+
+// The shortest chain of people from one person to another, both ends included, found by looking at the people one step away, then two steps away, and so on, so the first time the target is reached is by the fewest steps, the people of a step are taken in the order of their ids, so the same chain is found every time when two are as short, a person is a chain of one when both are the same, and null when no chain links them or one of them is gone
+function findConstellationPath(startId, targetId) {
+	if(!persons[startId] || !persons[targetId]){
+		return null
+	}
+
+	if(startId === targetId){
+		return [startId]
+	}
+
+	constellationPathAdjacency = constellationPathAdjacency ?? buildConstellationPathAdjacency()
+
+	let previousById = new Map([[startId, null]])
+	let queue = [startId]
+
+	for(let queueIndex = 0; queueIndex < queue.length; queueIndex++){
+		let personId = queue[queueIndex]
+
+		for(let neighbourId of [...(constellationPathAdjacency.get(personId) ?? [])].sort((firstId, secondId) => firstId - secondId)){
+			if(previousById.has(neighbourId)){
+				continue
+			}
+
+			previousById.set(neighbourId, personId)
+
+			if(neighbourId === targetId){
+				let path = []
+
+				for(let stepId = targetId; stepId !== null; stepId = previousById.get(stepId)){
+					path.unshift(stepId)
+				}
+
+				return path
+			}
+
+			queue.push(neighbourId)
+		}
+	}
+
+	return null
+}
+
+// The person that the picture and the strip are about, the person under the pointer, on a dot or on a row of the list, is looked at for as long as the pointer is there, and when the pointer is on nobody the locked person is, so looking at somebody else never loses the lock
+function getDisplayedConstellationTargetId() {
+	let targetId = hoveredConstellationPersonId ?? directoryHighlight?.personId ?? lockedConstellationPersonId
+
+	return targetId !== null && persons[targetId] ? targetId : null
+}
+
+// What is drawn for the target, the chain from the person on screen to the target, with null for ids when nothing links them, the person on screen is the start, and with nobody on screen there is no start and nothing to link
+function getDisplayedConstellationPath() {
+	let targetId = getDisplayedConstellationTargetId()
+	let startId = activeHistory.at(-1)
+
+	if(targetId === null){
+		return null
+	}
+
+	return {
+		targetId : targetId,
+		startId : persons[startId] ? startId : null,
+		ids : persons[startId] ? findConstellationPath(startId, targetId) : null
+	}
+}
+
+// The rows of the list of the locked person, every row of the person, also the one under a birth name, are marked
+function syncLockedDirectoryRows() {
+	for(let rowElement of document.querySelectorAll(`#directory .groups .person`)){
+		rowElement.classList.toggle(`locked`, lockedConstellationPersonId !== null && Number(rowElement.dataset.personId) === lockedConstellationPersonId)
+	}
+}
+
+// The picture scrolls sideways only as far as it takes for the locked dot to be in view, with some room beside it, and not at all when it already is
+function scrollConstellationToPerson(personId) {
+	let node = constellationLayout?.nodeByPersonId.get(personId)
+	let scrollerElement = document.querySelector(`#directory > .constellation > .scroller`)
+
+	if(!node || !scrollerElement){
+		return
+	}
+
+	let marginPixels = 48
+	let visibleLeft = scrollerElement.scrollLeft + constellationAxisWidthPixels
+	let visibleRight = scrollerElement.scrollLeft + scrollerElement.clientWidth
+	let targetLeft = null
+
+	if(node.x - marginPixels < visibleLeft){
+		targetLeft = node.x - marginPixels - constellationAxisWidthPixels
+	} else if(node.x + marginPixels > visibleRight){
+		targetLeft = node.x + marginPixels - scrollerElement.clientWidth
+	}
+
+	if(targetLeft !== null){
+		scrollerElement.scrollTo({
+			behavior : `smooth`,
+			left : Math.max(0, targetLeft)
+		})
+	}
+}
+
+function releaseConstellationLock() {
+	if(lockedConstellationPersonId === null){
+		return
+	}
+
+	lockedConstellationPersonId = null
+
+	syncLockedDirectoryRows()
+	paintConstellation()
+}
+
+// One click on a person locks them, a second click on the person who is locked closes the directory and opens them, this is the same for a dot, a row of the list, a row under a birth name, and a name in the strip
+function handleConstellationPersonClick(personId) {
+	personId = Number(personId)
+
+	if(!persons[personId]){
+		return
+	}
+
+	if(lockedConstellationPersonId === personId){
+		viewPerson(personId)
+
+		return
+	}
+
+	lockedConstellationPersonId = personId
+
+	syncLockedDirectoryRows()
+	scrollConstellationToPerson(personId)
+	paintConstellation()
+}
+
+// Two people who are partners, by a link that holds, written on either of them
+function isConstellationPartnerStep(firstId, secondId) {
+	return [[firstId, secondId], [secondId, firstId]].some(([ownerId, otherId]) => {
+		let entry = persons[ownerId]?.relations?.partners?.find((candidateEntry) => Number(candidateEntry.personId) === otherId)
+
+		return entry !== undefined && isConstellationPathEntryActive(entry)
+	})
+}
+
+// One person in the strip, with the name as the list of the directory writes it and the years muted, the person who is locked is underlined by the style
+function buildConstellationPathStepHtml(personId, positionClass) {
+	let person = persons[personId]
+	let lifespanText = typeof getLifespanCueText == `function` ? getLifespanCueText(person) : ``
+
+	return `<span class="step ${positionClass}${personId === lockedConstellationPersonId ? ` locked` : ``}" onclick="handleConstellationPersonClick(${personId})">${buildNameHtml(getPreferredName(person), true)}${lifespanText == `` ? `` : ` <span class="lifespan">(${escapeHtml(lifespanText)})</span>`}</span>`
+}
+
+// The strip under the picture, the chain of people with an arrow between two of them, when nobody is chosen a quiet line that says what to do, and when nothing links the person to the person on screen, that in words
+function buildConstellationPathHtml(displayedPath) {
+	if(!displayedPath){
+		return `<span class="idle">Point at a person, or click one, to see how they are linked to the person on screen</span>`
+	}
+
+	let clearHtml = lockedConstellationPersonId === null ? `` : `<span class="clearLock" onclick="releaseConstellationLock()">Clear \u00d7</span>`
+
+	if(displayedPath.startId === null){
+		return `${buildConstellationPathStepHtml(displayedPath.targetId, `end`)}<span class="note">No person is on screen to link them to</span>${clearHtml}`
+	}
+
+	if(displayedPath.ids === null){
+		return `${buildConstellationPathStepHtml(displayedPath.targetId, `end`)}<span class="note">No relational connection to ${escapeHtml(getNameLabel(persons[displayedPath.startId]))}</span>${clearHtml}`
+	}
+
+	if(displayedPath.ids.length == 1){
+		return `${buildConstellationPathStepHtml(displayedPath.targetId, `start`)}<span class="note">This is the person on screen</span>${clearHtml}`
+	}
+
+	let lastIndex = displayedPath.ids.length - 1
+
+	return `${displayedPath.ids.map((personId, index) => buildConstellationPathStepHtml(personId, index == 0 ? `start` : index == lastIndex ? `end` : `middle`))
+		.map((stepHtml, index, stepsHtml) => index == stepsHtml.length - 1 ? stepHtml : `${stepHtml}${isConstellationPartnerStep(displayedPath.ids[index], displayedPath.ids[index + 1]) ? `<span class="arrow partner" title="Partners">\u2194</span>` : `<span class="arrow">\u2192</span>`}`)
+		.join(``)}${clearHtml}`
+}
+
+// The strip is written again only when what it says changed, so a step under the pointer is not replaced while the pointer is on it
+function updateConstellationPathStrip(displayedPath) {
+	let stripElement = document.getElementById(`constellationPath`)
+
+	if(!stripElement){
+		return
+	}
+
+	let stripHtml = buildConstellationPathHtml(displayedPath)
+
+	if(stripHtml !== constellationPathStripHtml){
+		stripElement.innerHTML = stripHtml
+		constellationPathStripHtml = stripHtml
+	}
+}
+
 function traceConstellationHalo(context, bounds) {
 	let width = bounds.right - bounds.left
 	let height = bounds.bottom - bounds.top
@@ -4004,7 +4233,27 @@ function paintConstellation() {
 	let hoverCluster = hoveredConstellationPersonId !== null && hoveredConstellationIndex !== null ? layout.clusters[hoveredConstellationIndex] ?? null : null
 	let focusIds = hoverCluster && hoverCluster.nodeById.has(hoveredConstellationPersonId) ? getConstellationDirectRelationIds(layout, hoveredConstellationPersonId) : null
 
-	if(focusIds){
+	// While a person is chosen and there is a person on screen the chain between them is what is drawn, the people of the chain keep their dots, every other dot and line fades back, and the direct relations of the person under the pointer are not drawn then, because they would be taken for the chain
+	let displayedPath = getDisplayedConstellationPath()
+	let isPathMode = displayedPath !== null && displayedPath.startId !== null
+	let pathIdSet = new Set(isPathMode ? (displayedPath.ids ?? [displayedPath.startId, displayedPath.targetId]) : [])
+
+	if(isPathMode){
+		focusIds = null
+
+		if(highlightMemberIds){
+			strokeConstellationLinks(context, layout, colors.fadedLine, 1, (firstId, secondId) => !(highlightMemberIds.has(firstId) && highlightMemberIds.has(secondId)))
+			strokeConstellationLinks(context, layout, colors.linkedFamilyLine, 1, (firstId, secondId) => highlightMemberIds.has(firstId) && highlightMemberIds.has(secondId))
+		} else {
+			strokeConstellationLinks(context, layout, colors.unrelatedLine, 1, () => true)
+		}
+
+		// The chain is drawn over everything, a wide line in the colour behind the dots under a narrower crisp one, so it stands out from every line next to it
+		if(displayedPath.ids){
+			strokeConstellationPath(context, layout, displayedPath.ids, colors.pointedRingOuter, 5)
+			strokeConstellationPath(context, layout, displayedPath.ids, colors.focusLine, 2.5)
+		}
+	} else if(focusIds){
 		strokeConstellationLinks(context, layout, colors.unrelatedLine, 1, (firstId, secondId) => !(focusIds.has(firstId) && focusIds.has(secondId)))
 		strokeConstellationLinks(context, layout, colors.focusLine, 1.5, (firstId, secondId) => focusIds.has(firstId) && focusIds.has(secondId))
 	} else if(highlightMemberIds){
@@ -4055,12 +4304,14 @@ function paintConstellation() {
 	for(let cluster of layout.clusters){
 		for(let node of cluster.nodes){
 			let isFamilyMember = highlightMemberIds !== null && highlightMemberIds.has(node.personId)
-			let isDimmed = directoryHighlight !== null && highlightMemberIds !== null && !isFamilyMember && node.personId !== directoryHighlight.personId
+			let isOnPath = pathIdSet.has(node.personId)
+			let isDimmed = directoryHighlight !== null && highlightMemberIds !== null && !isFamilyMember && node.personId !== directoryHighlight.personId && !isOnPath
 
 			let isDirectRelation = focusIds !== null && node.personId !== hoveredConstellationPersonId && focusIds.has(node.personId)
-			let hoverFactor = !focusIds || focusIds.has(node.personId) ? 1 : constellationUnrelatedFadeFactor
+			let hoverFactor = isPathMode ? (isOnPath || isFamilyMember ? 1 : constellationUnrelatedFadeFactor) : !focusIds || focusIds.has(node.personId) ? 1 : constellationUnrelatedFadeFactor
 
-			context.globalAlpha = (isDimmed ? .2 : node.isEstimated ? .5 : 1) * hoverFactor
+			// A person of the chain is at full strength, also when the year of the dot is only a guess
+			context.globalAlpha = isOnPath ? 1 : (isDimmed ? .2 : node.isEstimated ? .5 : 1) * hoverFactor
 			context.fillStyle = colors.genderColors[node.genderValue] ?? colors.genderColors.unknown
 
 			// In the dark theme a dot glows a little in its own colour
@@ -4100,8 +4351,17 @@ function paintConstellation() {
 				context.stroke()
 			}
 
+			// The people between the two ends of the chain have the blue ring of the page, a little wider than the ring of a relation
+			if(isOnPath && displayedPath.ids && node.personId !== displayedPath.startId && node.personId !== displayedPath.targetId){
+				context.lineWidth = 2
+				context.strokeStyle = colors.relationRing
+				context.beginPath()
+				context.arc(node.x, node.y, constellationDotRadiusPixels + 3.5, 0, Math.PI * 2)
+				context.stroke()
+			}
+
 			if(node.personId === activePersonId){
-				context.lineWidth = 1.5
+				context.lineWidth = isPathMode ? 2.5 : 1.5
 				context.strokeStyle = colors.activeRing
 				context.beginPath()
 				context.arc(node.x, node.y, constellationDotRadiusPixels + 3.5, 0, Math.PI * 2)
@@ -4124,6 +4384,42 @@ function paintConstellation() {
 		context.stroke()
 	}
 
+	// The person that is locked, and nobody else is under the pointer, has the ring and the label of a person under the pointer, so the target stays marked and named while the pointer is elsewhere, when the pointer is on somebody else the locked person keeps a dashed blue ring, so it is not lost
+	let lockedNode = lockedConstellationPersonId === null ? null : layout.nodeByPersonId.get(lockedConstellationPersonId) ?? null
+	let hoveredNode = hoverCluster ? hoverCluster.nodeById.get(hoveredConstellationPersonId) : null
+
+	// In a chain the person on screen is named too, so both ends of the chain have their name on the picture
+	let startNode = isPathMode && displayedPath.startId !== displayedPath.targetId ? layout.nodeByPersonId.get(displayedPath.startId) ?? null : null
+
+	if(startNode && startNode !== hoveredNode){
+		drawConstellationLabel(context, startNode, widthPixels)
+	}
+
+	if(isPathMode && highlightedNode && highlightedNode !== startNode){
+		drawConstellationLabel(context, highlightedNode, widthPixels)
+	}
+
+	if(lockedNode && !hoveredNode && !highlightedNode){
+		context.beginPath()
+		context.arc(lockedNode.x, lockedNode.y, constellationDotRadiusPixels + 6, 0, Math.PI * 2)
+		context.lineWidth = 4
+		context.strokeStyle = colors.pointedRingOuter
+		context.stroke()
+		context.lineWidth = 2
+		context.strokeStyle = colors.pointedRingInner
+		context.stroke()
+
+		drawConstellationLabel(context, lockedNode, widthPixels)
+	} else if(lockedNode && lockedNode !== hoveredNode && lockedNode !== highlightedNode){
+		context.beginPath()
+		context.arc(lockedNode.x, lockedNode.y, constellationDotRadiusPixels + 7, 0, Math.PI * 2)
+		context.lineWidth = 1.5
+		context.setLineDash([3, 3])
+		context.strokeStyle = colors.relationRing
+		context.stroke()
+		context.setLineDash([])
+	}
+
 	// The person under the pointer gets a ring of their own, a white ring under a black one, so it stands out from the rings of the active person and of the family, and a small label that says who it is, so the person can be sure before opening them
 	let pointedNode = hoverCluster ? hoverCluster.nodeById.get(hoveredConstellationPersonId) : null
 
@@ -4141,36 +4437,74 @@ function paintConstellation() {
 	}
 
 	paintConstellationAxis(layout, pixelRatio)
+	updateConstellationPathStrip(displayedPath)
 }
 
-// Strokes the links that the test says yes to, one color and one width, tree by tree
+// Strokes the links that the test says yes to, one color and one width, tree by tree, the links between two partners are dotted and every other link is solid
 function strokeConstellationLinks(context, layout, strokeStyle, lineWidth, shouldDraw) {
 	context.strokeStyle = strokeStyle
 	context.lineWidth = lineWidth
 
-	for(let cluster of layout.clusters){
-		let hasLink = false
+	for(let isPartnerPass of [false, true]){
+		context.lineCap = isPartnerPass ? `round` : `butt`
+		context.setLineDash(isPartnerPass ? [.5, 3.5] : [])
 
-		context.beginPath()
+		for(let cluster of layout.clusters){
+			let hasLink = false
 
-		for(let [firstId, secondId] of cluster.links){
-			if(!shouldDraw(firstId, secondId)){
-				continue
+			context.beginPath()
+
+			for(let [firstId, secondId] of cluster.links){
+				if(isConstellationPartnerPair(layout, firstId, secondId) !== isPartnerPass || !shouldDraw(firstId, secondId)){
+					continue
+				}
+
+				let firstNode = cluster.nodeById.get(firstId)
+				let secondNode = cluster.nodeById.get(secondId)
+
+				context.moveTo(Math.round(firstNode.x) + .5, Math.round(firstNode.y) + .5)
+				context.lineTo(Math.round(secondNode.x) + .5, Math.round(secondNode.y) + .5)
+
+				hasLink = true
 			}
 
-			let firstNode = cluster.nodeById.get(firstId)
-			let secondNode = cluster.nodeById.get(secondId)
-
-			context.moveTo(Math.round(firstNode.x) + .5, Math.round(firstNode.y) + .5)
-			context.lineTo(Math.round(secondNode.x) + .5, Math.round(secondNode.y) + .5)
-
-			hasLink = true
-		}
-
-		if(hasLink){
-			context.stroke()
+			if(hasLink){
+				context.stroke()
+			}
 		}
 	}
+
+	context.lineCap = `butt`
+	context.setLineDash([])
+}
+
+function isConstellationPartnerPair(layout, firstId, secondId) {
+	return layout.graph?.partners.get(firstId)?.has(secondId) === true
+}
+
+// The chain itself, drawn from the people and not from the lines of the picture, because two siblings with a parent in common have no line of their own in the picture, a step between two partners is dotted like the line between partners
+function strokeConstellationPath(context, layout, pathIds, strokeStyle, lineWidth) {
+	context.strokeStyle = strokeStyle
+	context.lineWidth = lineWidth
+	context.lineCap = `round`
+
+	for(let stepIndex = 1; stepIndex < pathIds.length; stepIndex++){
+		let firstNode = layout.nodeByPersonId.get(pathIds[stepIndex - 1])
+		let secondNode = layout.nodeByPersonId.get(pathIds[stepIndex])
+
+		if(!firstNode || !secondNode){
+			continue
+		}
+
+		context.setLineDash(isConstellationPartnerPair(layout, pathIds[stepIndex - 1], pathIds[stepIndex]) ? [.5, lineWidth * 2.2] : [])
+		context.beginPath()
+		context.moveTo(Math.round(firstNode.x) + .5, Math.round(firstNode.y) + .5)
+		context.lineTo(Math.round(secondNode.x) + .5, Math.round(secondNode.y) + .5)
+		context.stroke()
+	}
+
+	context.lineCap = `butt`
+	context.setLineDash([])
 }
 
 // The strip of years at the left, a canvas of its own that is stuck to the left edge of the box that scrolls, so the years stay in view when the trees scroll sideways, its background is a frosted strip made by the style, the years are drawn at the same heights as the lines of the years of the picture, and the label of the band of the people with no dates is here too
@@ -4327,19 +4661,23 @@ function handleConstellationPointerMove(event) {
 	setConstellationHover(clusterIndex == -1 ? null : clusterIndex, nearest ? nearest.node.personId : null)
 }
 
-// Clicking near a dot opens that person, the directory closes as it does when a person of the list is clicked, a click in a tree where no dot is near filters the directory to that tree, clicking the tree that is chosen, or the empty space, shows everybody again, a tap on a phone has no pointer before it, so the dot is looked for at the place of the tap
+// Clicking near a dot locks that person and keeps the chain to them drawn, clicking the person who is locked closes the directory and opens them, as it does when a person of the list is clicked twice, a click in a tree where no dot is near filters the directory to that tree and keeps the lock, clicking the tree that is chosen shows everybody again, and a click on the empty space also lets go of the lock, a tap on a phone has no pointer before it, so the dot is looked for at the place of the tap
 function handleConstellationClick(event) {
 	let position = getConstellationPointerPosition(event)
 	let nearest = findConstellationNearestNode(constellationLayout, position.x, position.y)
 
 	if(nearest){
-		viewPerson(nearest.node.personId)
+		handleConstellationPersonClick(nearest.node.personId)
 
 		return
 	}
 
 	let clusterIndex = findConstellationClusterIndexAt(constellationLayout, position.x, position.y)
 	let activeMemberIds = getActiveConstellationMemberIds()
+
+	if(clusterIndex == -1){
+		releaseConstellationLock()
+	}
 
 	if(clusterIndex == -1 || (activeMemberIds !== null && activeMemberIds.has(constellationLayout.clusters[clusterIndex].rootId))){
 		showAllConstellationTrees()
@@ -4369,7 +4707,7 @@ function buildConstellationStatusHtml(layout) {
 	let activeMemberIds = getActiveConstellationMemberIds()
 
 	if(activeMemberIds === null){
-		return `<span class="hint">${layout.treeCount} ${layout.treeCount == 1 ? `family tree` : `family trees`}${layout.loneCount > 0 ? `, ${layout.loneCount} unconnected` : ``} \u00b7 height is year of birth, lighter dots are estimated \u00b7 point at a dot to see who it is and click to open them, click in a tree to show only its people</span>`
+		return `<span class="hint">${layout.treeCount} ${layout.treeCount == 1 ? `family tree` : `family trees`}${layout.loneCount > 0 ? `, ${layout.loneCount} unconnected` : ``} \u00b7 height is year of birth, lighter dots are estimated \u00b7 point at a dot to see how they are linked to the person on screen, click once to lock them and again to open them, click in a tree to show only its people</span>`
 	}
 
 	let namedId = [...activeMemberIds].sort((firstId, secondId) => (getConstellationKnownYear(firstId) ?? Infinity) - (getConstellationKnownYear(secondId) ?? Infinity) || firstId - secondId)[0]
@@ -4384,6 +4722,14 @@ let originalRenderDirectoryForConstellation = renderDirectory
 
 renderDirectory = () => {
 	getActiveConstellationMemberIds()
+
+	// A person who was locked and is gone cannot stay locked
+	if(lockedConstellationPersonId !== null && !persons[lockedConstellationPersonId]){
+		lockedConstellationPersonId = null
+	}
+
+	constellationPathAdjacency = null
+	constellationPathStripHtml = null
 
 	originalRenderDirectoryForConstellation()
 
@@ -4404,7 +4750,9 @@ renderDirectory = () => {
 	hoveredDirectoryRowElement = null
 	directoryHighlight = null
 
-	groupsElement.insertAdjacentHTML(`beforebegin`, `<div class="constellation"><div class="scroller"><canvas id="constellationAxis" aria-hidden="true"></canvas><canvas id="constellationCanvas" aria-label="Family constellation, every person is a dot and the height is the year of birth"></canvas></div><div class="status">${buildConstellationStatusHtml(constellationLayout)}</div></div>`)
+	groupsElement.insertAdjacentHTML(`beforebegin`, `<div class="constellation"><div class="scroller"><canvas id="constellationAxis" aria-hidden="true"></canvas><canvas id="constellationCanvas" aria-label="Family constellation, every person is a dot and the height is the year of birth"></canvas></div><div class="path" id="constellationPath"></div><div class="status">${buildConstellationStatusHtml(constellationLayout)}</div></div>`)
+
+	syncLockedDirectoryRows()
 
 	if(groupsElement.children.length == 0){
 		groupsElement.insertAdjacentHTML(`beforeend`, `<div class="noMatch">Nobody to show in this family tree.</div>`)
@@ -4426,6 +4774,7 @@ let originalOpenDirectoryForConstellation = openDirectory
 
 openDirectory = () => {
 	activeConstellationRootId = null
+	lockedConstellationPersonId = null
 
 	originalOpenDirectoryForConstellation()
 }
@@ -4433,6 +4782,9 @@ openDirectory = () => {
 let originalSetDirectoryVisibleForConstellation = setDirectoryVisible
 
 setDirectoryVisible = (isVisible) => {
+	// A locked person is only kept while the directory stays open
+	lockedConstellationPersonId = null
+
 	originalSetDirectoryVisibleForConstellation(isVisible)
 
 	if(isVisible){
@@ -4485,6 +4837,18 @@ directoryElementForConstellation.addEventListener(`mouseout`, (event) => {
 		syncDirectoryHighlight()
 	}
 })
+
+// A click on a row of the list is a click on that person, the first one locks them, the second one opens them, this is caught before the row sees it, so the row does not open the person at once, a row under a birth name is the same person, the keyboard keeps opening the row on Enter as it did
+directoryElementForConstellation.addEventListener(`click`, (event) => {
+	let rowElement = event.target.closest?.(`.groups .person`)
+
+	if(!rowElement){
+		return
+	}
+
+	event.stopPropagation()
+	handleConstellationPersonClick(rowElement.dataset.personId)
+}, true)
 
 // The people of the chosen tree are the only ones kept in the groups, the cross-references under a birth name stay for the same people, and a group that is left with nobody is dropped
 let originalGetDirectoryGroupsForConstellation = getDirectoryGroups
