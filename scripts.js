@@ -304,7 +304,11 @@ function deletePerson() {
 
 	unlinkPersonFromRelations(id)
 
+	let removedPhotoIds = (persons[id].photos ?? []).map((photo) => photo.id)
+
 	delete persons[id]
+
+	deleteUnreferencedPhotos(removedPhotoIds)
 	activeHistory = activeHistory.filter((historyId) => historyId != id)
 
 	openDirectory()
@@ -2848,17 +2852,6 @@ function downloadBlob(blob, fileName) {
 	setTimeout(() => URL.revokeObjectURL(url), 10000)
 }
 
-function exportData() {
-	let today = new Date()
-
-	try {
-		downloadBlob(new Blob([buildExportText()], { type : `application/json` }), `relation-index-${today.getFullYear()}-${`${today.getMonth() + 1}`.padStart(2, `0`)}-${`${today.getDate()}`.padStart(2, `0`)}.json`)
-
-		markExported(today.toISOString())
-	} catch(error) {
-		window.alert(`The export could not be made. ${error.message}`)
-	}
-}
 
 function isPlainObject(value) {
 	return value !== null && typeof value == `object` && !Array.isArray(value)
@@ -3065,7 +3058,7 @@ function openImportDialog() {
 	document.getElementById(`importIssue`).textContent = ``
 	document.getElementById(`importExportFirst`).hidden = !hasData
 	document.getElementById(`importChoose`).classList.toggle(`replace`, hasData)
-	document.getElementById(`importChoose`).textContent = hasData ? `Replace with JSON file` : `Choose JSON file`
+	document.getElementById(`importChoose`).textContent = hasData ? `Replace with file` : `Choose file`
 	document.getElementById(`importMerge`).hidden = !hasData
 
 	if(!document.getElementById(`importDialog`).open){
@@ -3094,15 +3087,7 @@ async function readImportFile(event) {
 	}
 
 	try {
-		let data
-
-		try {
-			data = JSON.parse(await file.text())
-		} catch {
-			throw new Error(`This file could not be read, it is not valid JSON, only a JSON file made by Export can be imported.`)
-		}
-
-		validateImportData(data)
+		let data = await readImportSource(file)
 
 		if(importMode == `merge`){
 			closeImportDialog()
@@ -3112,7 +3097,13 @@ async function readImportFile(event) {
 			return
 		}
 
+		let previousPhotoIds = collectPhotoIds(persons)
+
+		await writeImportedMedia(data.mediaBlobs)
+
 		applyImport(data)
+
+		await deleteUnreferencedPhotos(previousPhotoIds)
 	} catch(error) {
 		document.getElementById(`importIssue`).textContent = `\u26a0 ${error.message}`
 	}
@@ -3122,6 +3113,9 @@ async function readImportFile(event) {
 function removeLegacyImageData(person) {
 	delete person.profileImageId
 	delete person.profileCrop
+
+	// The photos of the person are made safe in the same step
+	sanitizePhotos(person)
 }
 
 // Replaces everything at once, if the browser has no room to save the new data the old data is put back, any images in the file are ignored
@@ -4188,6 +4182,7 @@ attachSourceList(document.getElementById(`dateNote`))
 attachSourceList(document.getElementById(`genderNote`))
 attachSourceList(document.getElementById(`relationsNote`))
 attachSourceList(document.getElementById(`lifeEventNote`))
+attachSourceList(document.getElementById(`photoNote`))
 
 // No dialog shows link boxes any more, but the code of the dialogs still asks for them, the containers in the page are never shown and always empty, and a container that is not in the page is drawn as nothing and read as an empty list
 let originalReadDynamicLinks = readDynamicLinks
@@ -4259,6 +4254,10 @@ function collectPersonSources(person) {
 		for(let entry of Array.isArray(entries) ? entries : []){
 			collectNodeSources(sourceMap, entry, `${relationRoleLabels[role] ?? role} \u00b7 ${getRelationEntryLabel(entry)}`)
 		}
+	}
+
+	for(let photo of person.photos ?? []){
+		collectNodeSources(sourceMap, photo, `Photo${photo.year == null ? `` : ` \u00b7 ${[photo.day, photo.month, photo.year].filter((part) => part != null).join(`/`)}`}`)
 	}
 
 	for(let customEvent of person.customEvents ?? []){
@@ -4395,7 +4394,10 @@ function buildPrintContactsHtml(person, options) {
 }
 
 function buildPrintHeaderHtml(person, options) {
-	return `<header class="dossierHeader"><div class="silhouette ${escapeHtml(getPreferredGender(person)?.value ?? `unknown`)}"></div><div class="identity"><div class="name">${buildNameHtml(getPreferredName(person))}</div><div class="dates">${buildPrintLifespanHtml(person)}</div>${options.includeCauseOfDeath && person.causeOfDeath ? `<div class="causeOfDeath">Cause of death: ${escapeHtml(person.causeOfDeath)}</div>` : ``}${buildPrintContactsHtml(person, options)}</div></header>`
+	let profilePhoto = getProfilePhoto(person)
+	let photoUrl = options.includePhoto && profilePhoto ? photoUrlCache.get(profilePhoto.id) : null
+
+	return `<header class="dossierHeader"><div class="silhouette ${photoUrl ? `hasPhoto ` : ``}${escapeHtml(getPreferredGender(person)?.value ?? `unknown`)}">${photoUrl ? `<img alt="" src="${photoUrl}" style="${buildPhotoCropStyle(profilePhoto)}">` : ``}</div><div class="identity"><div class="name">${buildNameHtml(getPreferredName(person))}</div><div class="dates">${buildPrintLifespanHtml(person)}</div>${options.includeCauseOfDeath && person.causeOfDeath ? `<div class="causeOfDeath">Cause of death: ${escapeHtml(person.causeOfDeath)}</div>` : ``}${buildPrintContactsHtml(person, options)}</div></header>`
 }
 
 function buildPrintBiographyHtml(person, options) {
@@ -4607,6 +4609,7 @@ function buildPrintDossierHtml(personId, options) {
 // What the dialog starts with follows the screen, a section that the person has nothing for starts off, the life events filter is the one of the island, and the dialog is only for a person who is on screen
 function getDefaultPrintOptions(person) {
 	return {
+		includePhoto : Boolean(getProfilePhoto(person)),
 		includeBiography : Boolean(person.note),
 		includeCauseOfDeath : (person.causeOfDeath ?? ``) != ``,
 		includeContacts : false,
@@ -4621,6 +4624,7 @@ function getDefaultPrintOptions(person) {
 
 function readPrintOptions() {
 	return {
+		includePhoto : document.getElementById(`printPhoto`).checked,
 		includeBiography : document.getElementById(`printBiography`).checked,
 		includeCauseOfDeath : document.getElementById(`printCauseOfDeath`).checked,
 		includeContacts : document.getElementById(`printContacts`).checked,
@@ -4658,6 +4662,7 @@ function openPrintDialog() {
 	document.getElementById(`printTitle`).textContent = `Print ${getNameLabel(person)}`
 
 	for(let [elementId, isChecked, isAvailable] of [
+		[`printPhoto`, defaultOptions.includePhoto, Boolean(getProfilePhoto(person)) && photoUrlCache.has(getProfilePhoto(person).id)],
 		[`printBiography`, defaultOptions.includeBiography, Boolean(person.note)],
 		[`printCauseOfDeath`, defaultOptions.includeCauseOfDeath, (person.causeOfDeath ?? ``) != ``],
 		[`printContacts`, defaultOptions.includeContacts, getContactEntries(person, false).length + getContactEntries(person, true).length > 0],
@@ -5878,6 +5883,7 @@ updateThemeButton()
 
 // Merging a file into the people that are already here, nothing is written until the very end, every person of the file is first matched with a person that is here or is made a new person, then every change to a person that already exists is shown on its own and accepted or skipped, and only then are the accepted changes written, Cancel at any step throws everything away, a person who is in the file and not here is added as a new person, because adding someone changes nobody who exists
 let importMode = `replace`
+let mergeIncomingMedia = null
 let mergeButtonValues = []
 let mergeResolver = null
 let isMergeApplyToAll = false
@@ -6204,6 +6210,36 @@ function collectMergeChanges(existingId, existingPerson, incomingPerson, idMap, 
 		}
 	}
 
+	// Photos, a photo of the file that is not here yet is added when the file holds its picture, it is the profile picture only when the person has none
+	for(let incomingPhoto of incomingPerson.photos ?? []){
+		let existingPhoto = (existingPerson.photos ?? []).find((candidatePhoto) => candidatePhoto.id == incomingPhoto.id)
+
+		if(existingPhoto){
+			let noteAddition = getMergeNoteAddition(existingPhoto.note, incomingPhoto.note)
+
+			if(noteAddition){
+				addChange(`Photo`, `Add a source to a photo${incomingPhoto.year == null ? `` : ` from ${[incomingPhoto.day, incomingPhoto.month, incomingPhoto.year].filter((part) => part != null).join(`/`)}`}`, () => {
+					existingPhoto.note = noteAddition
+				}, incomingPhoto.note)
+			}
+
+			continue
+		}
+
+		if(!mergeIncomingMedia?.[incomingPhoto.id]){
+			continue
+		}
+
+		addChange(`Photo`, `Add a photo${incomingPhoto.year == null ? `, undated` : ` from ${[incomingPhoto.day, incomingPhoto.month, incomingPhoto.year].filter((part) => part != null).join(`/`)}`}${incomingPhoto.isProfile ? `, the profile picture of the file` : ``}`, () => {
+			existingPerson.photos = sortPhotos([...(existingPerson.photos ?? []), {
+				...copyJson(incomingPhoto),
+				isProfile : incomingPhoto.isProfile && !getProfilePhoto(existingPerson)
+			}])
+		}, incomingPhoto.note ?? ``)
+
+		changes.at(-1).photoId = incomingPhoto.id
+	}
+
 	// Life events, with their places
 	for(let incomingEvent of incomingPerson.customEvents ?? []){
 		let eventKey = getMergeEventKey(incomingEvent)
@@ -6239,6 +6275,8 @@ function remapMergeMentions(incomingPersons, idMap) {
 
 // Starts the merge with a file that was read and checked, the people of the file are put through the same cleaning as the people here, so both are in the same shape, then the questions begin
 async function startMerge(data) {
+	mergeIncomingMedia = isPlainObject(data.mediaBlobs) ? data.mediaBlobs : {}
+
 	let incomingPersons = copyJson(data.persons)
 	let previousPersons = persons
 
@@ -6395,6 +6433,11 @@ async function startMerge(data) {
 		return
 	}
 
+	// The pictures of the accepted photos and of the new people are written first
+	let mergePhotoIds = new Set([...acceptedChanges.map((change) => change.photoId).filter((photoId) => photoId), ...newIds.flatMap((incomingId) => (remappedPersons[incomingId].photos ?? []).map((photo) => photo.id))])
+
+	await writeImportedMedia(mergeIncomingMedia, mergePhotoIds)
+
 	applyMerge(newIds, remappedPersons, idMap, acceptedChanges)
 
 	closeMergeDialog()
@@ -6413,6 +6456,10 @@ function applyMerge(newIds, remappedPersons, idMap, acceptedChanges) {
 		for(let incomingId of newIds){
 			let newPerson = copyJson(remappedPersons[incomingId])
 			let newPersonId = idMap.get(incomingId)
+
+			if(newPerson.photos){
+				newPerson.photos = newPerson.photos.filter((photo) => mergeIncomingMedia[photo.id])
+			}
 
 			if(newPerson.relations){
 				for(let role of relationRoles){
@@ -6466,3 +6513,1271 @@ document.addEventListener(`selectstart`, (event) => {
 		event.preventDefault()
 	}
 })
+
+// Photos, the pictures are kept in the browser database IndexedDB, as the blobs they were uploaded as, so the storage of the page stays small and quick, and the person only holds a short description of each, { id, width, height, day, month, year, isProfile, crop }, the crop of the profile picture is the circle that is shown in the header, x and y are where its middle is and scale is its width, all as parts of the picture, so they stay true at any size
+let mediaDatabasePromise = null
+let photoUrlCache = new Map()
+
+function openMediaDatabase() {
+	if(!mediaDatabasePromise){
+		mediaDatabasePromise = new Promise((resolve, reject) => {
+			let request = indexedDB.open(`relationIndexMedia`, 1)
+
+			request.onupgradeneeded = () => {
+				request.result.createObjectStore(`photos`)
+			}
+
+			request.onsuccess = () => resolve(request.result)
+			request.onerror = () => reject(request.error)
+		})
+	}
+
+	return mediaDatabasePromise
+}
+
+function runMediaRequest(mode, action) {
+	return openMediaDatabase().then((database) => new Promise((resolve, reject) => {
+		let transaction = database.transaction(`photos`, mode)
+		let request = action(transaction.objectStore(`photos`))
+
+		transaction.oncomplete = () => resolve(request?.result)
+		transaction.onerror = () => reject(transaction.error)
+		transaction.onabort = () => reject(transaction.error)
+	}))
+}
+
+function putPhotoBlob(photoId, blob) {
+	return runMediaRequest(`readwrite`, (store) => store.put(blob, photoId))
+}
+
+function getPhotoBlob(photoId) {
+	return runMediaRequest(`readonly`, (store) => store.get(photoId))
+}
+
+function deletePhotoBlob(photoId) {
+	if(photoUrlCache.has(photoId)){
+		URL.revokeObjectURL(photoUrlCache.get(photoId))
+		photoUrlCache.delete(photoId)
+	}
+
+	return runMediaRequest(`readwrite`, (store) => store.delete(photoId))
+}
+
+// The address a picture can be shown from, made once and kept, nothing when the picture is not in the database
+async function getPhotoUrl(photoId) {
+	if(photoUrlCache.has(photoId)){
+		return photoUrlCache.get(photoId)
+	}
+
+	try {
+		let blob = await getPhotoBlob(photoId)
+
+		if(!blob){
+			return null
+		}
+
+		let url = URL.createObjectURL(blob)
+
+		photoUrlCache.set(photoId, url)
+
+		return url
+	} catch {
+		return null
+	}
+}
+
+function generatePhotoId() {
+	return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`
+}
+
+// Dated photos in order of date, then the undated ones in the order they were added
+function sortPhotos(photos) {
+	let getKey = (photo) => photo.year * 10000 + (photo.month ?? 0) * 100 + (photo.day ?? 0)
+	let datedPhotos = photos.filter((photo) => photo.year != null).sort((firstPhoto, secondPhoto) => getKey(firstPhoto) - getKey(secondPhoto))
+
+	return [...datedPhotos, ...photos.filter((photo) => photo.year == null)]
+}
+
+// What a person written into a file by hand or by an older version may hold is made safe, only well formed photos are kept, once each, one of them at most is the profile picture, and the circle of its crop is kept inside the picture
+function sanitizePhotos(person) {
+	if(person.photos === undefined){
+		return
+	}
+
+	let seenIds = new Set()
+	let photos = []
+
+	for(let rawPhoto of Array.isArray(person.photos) ? person.photos : []){
+		if(!isPlainObject(rawPhoto) || typeof rawPhoto.id != `string` || rawPhoto.id == `` || seenIds.has(rawPhoto.id)){
+			continue
+		}
+
+		seenIds.add(rawPhoto.id)
+
+		let year = Number.isInteger(rawPhoto.year) && rawPhoto.year >= 0 && rawPhoto.year <= 9999 ? rawPhoto.year : null
+		let month = year != null && Number.isInteger(rawPhoto.month) && rawPhoto.month >= 1 && rawPhoto.month <= 12 ? rawPhoto.month : null
+		let day = month != null && Number.isInteger(rawPhoto.day) && rawPhoto.day >= 1 && rawPhoto.day <= getDaysInMonth(year, month) ? rawPhoto.day : null
+		let crop = isPlainObject(rawPhoto.crop) ? rawPhoto.crop : {}
+		let clamp = (value, minimum, maximum, fallback) => typeof value == `number` && Number.isFinite(value) ? Math.min(Math.max(value, minimum), maximum) : fallback
+
+		let note = typeof rawPhoto.note == `string` ? rawPhoto.note.trim() : ``
+
+		photos.push({
+			id : rawPhoto.id,
+			width : Number.isInteger(rawPhoto.width) && rawPhoto.width > 0 ? rawPhoto.width : null,
+			height : Number.isInteger(rawPhoto.height) && rawPhoto.height > 0 ? rawPhoto.height : null,
+			day : day,
+			month : month,
+			year : year,
+			isProfile : rawPhoto.isProfile === true,
+			...(note == `` ? {} : { note : note }),
+			...(note != `` && isValidSourceAddedAt(rawPhoto.sourceAddedAt) ? { sourceAddedAt : rawPhoto.sourceAddedAt } : {}),
+			crop : {
+				x : clamp(crop.x, 0, 1, .5),
+				y : clamp(crop.y, 0, 1, .5),
+				scale : clamp(crop.scale, .1, 1, .7)
+			}
+		})
+	}
+
+	let profileIndex = photos.findIndex((photo) => photo.isProfile)
+
+	photos.forEach((photo, index) => {
+		photo.isProfile = index == profileIndex
+	})
+
+	if(photos.length == 0){
+		delete person.photos
+	} else {
+		person.photos = sortPhotos(photos)
+	}
+}
+
+function getProfilePhoto(person) {
+	return (person?.photos ?? []).find((photo) => photo.isProfile) ?? null
+}
+
+function collectPhotoIds(personsObject) {
+	return new Set(Object.values(personsObject).flatMap((person) => (person.photos ?? []).map((photo) => photo.id)))
+}
+
+// Deletes the pictures from the database that no person has a description of any more
+async function deleteUnreferencedPhotos(candidateIds) {
+	let referencedIds = collectPhotoIds(persons)
+
+	for(let photoId of candidateIds){
+		if(!referencedIds.has(photoId)){
+			try {
+				await deletePhotoBlob(photoId)
+			} catch {
+				// A picture that cannot be deleted stays in the database and is not shown anywhere
+			}
+		}
+	}
+}
+
+// The style of a picture inside a circle, the circle is the crop, the picture is made as large as the crop needs and moved so the middle of the crop is the middle of the circle, in parts of the circle so it is right at any size
+function buildPhotoCropStyle(photo) {
+	let width = photo.width ?? 1
+	let height = photo.height ?? 1
+	let shortSide = Math.min(width, height)
+	let widthPercent = 100 * width / (photo.crop.scale * shortSide)
+	let heightPercent = 100 * height / (photo.crop.scale * shortSide)
+
+	return `height: ${heightPercent}%; left: ${50 - photo.crop.x * widthPercent}%; top: ${50 - photo.crop.y * heightPercent}%; width: ${widthPercent}%;`
+}
+
+// The picture of the header, the profile picture inside the circle with its crop, or the silhouette when there is none, the pictures are read from the database, so this draws a moment after the person is shown
+let profileBadgeToken = 0
+
+async function renderProfileBadge() {
+	profileBadgeToken += 1
+
+	let token = profileBadgeToken
+	let badgeElement = document.querySelector(`#header > .silhouette`)
+	let person = persons[activeHistory.at(-1)]
+	let profilePhoto = getProfilePhoto(person)
+
+	// The same picture is only moved and resized, not made again, so changing the crop is smooth
+	let existingImage = badgeElement.querySelector(`img`)
+
+	if(profilePhoto && existingImage && existingImage.dataset.photoId == profilePhoto.id){
+		existingImage.style.cssText = buildPhotoCropStyle(profilePhoto)
+		badgeElement.classList.add(`hasPhoto`)
+
+		return
+	}
+
+	existingImage?.remove()
+
+	// A person with a profile picture never shows the silhouette, it is hidden from the moment the person is shown and only comes back if the picture cannot be read, a person without one shows the silhouette
+	badgeElement.classList.toggle(`hasPhoto`, Boolean(profilePhoto))
+
+	if(!profilePhoto){
+		return
+	}
+
+	let url = await getPhotoUrl(profilePhoto.id)
+
+	if(token != profileBadgeToken){
+		return
+	}
+
+	if(!url){
+		badgeElement.classList.remove(`hasPhoto`)
+
+		return
+	}
+
+	let imageElement = document.createElement(`img`)
+
+	imageElement.alt = ``
+	imageElement.dataset.photoId = profilePhoto.id
+	imageElement.draggable = false
+	imageElement.src = url
+	imageElement.style.cssText = buildPhotoCropStyle(profilePhoto)
+
+	badgeElement.append(imageElement)
+	badgeElement.classList.add(`hasPhoto`)
+}
+
+// The viewer, the state is the person, the picture that is shown, and the frame that the circle is drawn in
+let photoViewer = {
+	canvasHeight : 0,
+	canvasWidth : 0,
+	currentId : null,
+	noteTimer : null,
+	personId : null,
+	saveTimer : null
+}
+
+function getViewerPhotos() {
+	return persons[photoViewer.personId]?.photos ?? []
+}
+
+function getViewerPhoto() {
+	return getViewerPhotos().find((photo) => photo.id == photoViewer.currentId) ?? null
+}
+
+async function openPhotoViewer() {
+	let personId = activeHistory.at(-1)
+	let person = persons[personId]
+
+	if(!person){
+		return
+	}
+
+	photoViewer.personId = personId
+	photoViewer.currentId = (getProfilePhoto(person) ?? person.photos?.[0])?.id ?? null
+
+	document.getElementById(`photoDialog`).showModal()
+
+	await renderPhotoViewer()
+}
+
+function closePhotoViewer() {
+	savePhotoNote()
+
+	document.getElementById(`photoDialog`).close()
+}
+
+function closePhotoViewerFromBackground(event) {
+	if(event.target == document.getElementById(`photoDialog`)){
+		closePhotoViewer()
+	}
+}
+
+// Draws everything that depends on the picture that is shown, the counter, the arrows, the footer, and the picture with its circle
+async function renderPhotoViewer() {
+	let photos = getViewerPhotos()
+	let photo = getViewerPhoto()
+	let index = photos.indexOf(photo)
+	let isEditing = isEditMode
+	let stageElement = document.getElementById(`photoStage`)
+
+	stageElement.classList.toggle(`empty`, !photo)
+	document.getElementById(`photoCounter`).hidden = photos.length == 0
+	document.getElementById(`photoCounter`).textContent = `${index + 1} / ${photos.length}`
+	document.getElementById(`photoPrevious`).hidden = photos.length < 2
+	document.getElementById(`photoNext`).hidden = photos.length < 2
+	document.getElementById(`photoEmptyText`).textContent = isEditing ? `No photos yet. Upload one to start the gallery.` : `No photos yet. Upload a photo to start the gallery.`
+	document.getElementById(`photoStar`).hidden = !photo
+	document.getElementById(`photoStar`).classList.toggle(`active`, photo?.isProfile === true)
+	document.getElementById(`photoStar`).disabled = !isEditing
+	document.getElementById(`photoDelete`).hidden = !photo || !isEditing
+
+	// The sources of the photo, written in Edit Mode and only read otherwise
+	let hasNote = Boolean(photo?.note)
+
+	document.getElementById(`photoSource`).hidden = !photo || (!isEditing && !hasNote)
+	document.getElementById(`photoSource`).classList.toggle(`reading`, !isEditing)
+	document.getElementById(`photoSourceView`).innerHTML = hasNote ? `${buildNoteHtml(photo.note)}${buildSourceAddedAtHtml(photo.sourceAddedAt)}` : ``
+
+	if(photo && isEditing){
+		document.getElementById(`photoNote`).value = photo.note ?? ``
+
+		setSourceListAddedAt(document.getElementById(`photoNote`), photo.sourceAddedAt)
+	}
+
+	for(let [elementId, value] of [[`photoDay`, photo?.day], [`photoMonth`, photo?.month], [`photoYear`, photo?.year]]){
+		let inputElement = document.getElementById(elementId)
+
+		inputElement.hidden = !photo
+		inputElement.disabled = !isEditing
+		inputElement.value = value ?? ``
+		inputElement.classList.remove(`invalid`)
+	}
+
+	if(!photo){
+		document.getElementById(`photoBase`).removeAttribute(`src`)
+		document.getElementById(`photoLit`).removeAttribute(`src`)
+		layoutPhotoStage()
+
+		return
+	}
+
+	let url = await getPhotoUrl(photo.id)
+
+	if(photoViewer.currentId != photo.id){
+		return
+	}
+
+	document.getElementById(`photoMissing`).hidden = Boolean(url)
+
+	if(!url){
+		document.getElementById(`photoBase`).removeAttribute(`src`)
+		document.getElementById(`photoLit`).removeAttribute(`src`)
+		document.getElementById(`photoCanvas`).hidden = true
+
+		return
+	}
+
+	document.getElementById(`photoCanvas`).hidden = false
+
+	let baseElement = document.getElementById(`photoBase`)
+	let stageUrl = await getPhotoStageUrl(photo)
+
+	if(photoViewer.currentId != photo.id){
+		return
+	}
+
+	// The picture under the circle is the dark grey copy when the photo is the profile picture
+	let baseUrl = photo.isProfile ? await getPhotoDimUrl(photo, stageUrl) : stageUrl
+
+	if(photoViewer.currentId != photo.id){
+		return
+	}
+
+	if(document.getElementById(`photoLit`).getAttribute(`src`) != stageUrl){
+		document.getElementById(`photoLit`).onload = () => layoutPhotoCircle()
+		document.getElementById(`photoLit`).src = stageUrl
+	}
+
+	if(baseElement.getAttribute(`src`) == baseUrl){
+		layoutPhotoStage()
+	} else {
+		baseElement.onload = () => layoutPhotoStage()
+		baseElement.src = baseUrl
+	}
+}
+
+// A picture that is very large is shown in the viewer as a smaller copy made once, drawing and clipping a picture of many millions of pixels on every move is what makes dragging slow, the original stays in the database for the export and the header
+let photoPreviewCache = new Map()
+
+async function getPhotoStageUrl(photo) {
+	if(photoPreviewCache.has(photo.id)){
+		return photoPreviewCache.get(photo.id)
+	}
+
+	let originalUrl = await getPhotoUrl(photo.id)
+
+	if(!originalUrl || Math.max(photo.width ?? 0, photo.height ?? 0) <= 1800){
+		return originalUrl
+	}
+
+	try {
+		let bitmap = await createImageBitmap(await getPhotoBlob(photo.id))
+		let ratio = 1800 / Math.max(bitmap.width, bitmap.height)
+		let canvasElement = document.createElement(`canvas`)
+
+		canvasElement.width = Math.round(bitmap.width * ratio)
+		canvasElement.height = Math.round(bitmap.height * ratio)
+		canvasElement.getContext(`2d`).drawImage(bitmap, 0, 0, canvasElement.width, canvasElement.height)
+		bitmap.close?.()
+
+		let previewBlob = await new Promise((resolve) => canvasElement.toBlob(resolve, `image/jpeg`, .92))
+		let previewUrl = previewBlob ? URL.createObjectURL(previewBlob) : originalUrl
+
+		photoPreviewCache.set(photo.id, previewUrl)
+
+		return previewUrl
+	} catch {
+		return originalUrl
+	}
+}
+
+// The part of the picture outside the circle is a copy that is made grey and dark once, with the pixels, and not by a style that the browser has to apply again, a filter on a large picture under a moving circle was drawn again on every frame, which is what made the circle slow
+let photoDimCache = new Map()
+
+async function getPhotoDimUrl(photo, stageUrl) {
+	if(photoDimCache.has(photo.id)){
+		return photoDimCache.get(photo.id)
+	}
+
+	try {
+		let imageElement = new Image()
+
+		imageElement.src = stageUrl
+
+		await imageElement.decode()
+
+		let ratio = Math.min(1, 1200 / Math.max(imageElement.naturalWidth, imageElement.naturalHeight))
+		let canvasElement = document.createElement(`canvas`)
+
+		canvasElement.width = Math.max(1, Math.round(imageElement.naturalWidth * ratio))
+		canvasElement.height = Math.max(1, Math.round(imageElement.naturalHeight * ratio))
+
+		let context = canvasElement.getContext(`2d`)
+
+		context.drawImage(imageElement, 0, 0, canvasElement.width, canvasElement.height)
+
+		let imageData = context.getImageData(0, 0, canvasElement.width, canvasElement.height)
+		let pixels = imageData.data
+
+		for(let index = 0; index < pixels.length; index += 4){
+			let grey = (pixels[index] * .299 + pixels[index + 1] * .587 + pixels[index + 2] * .114) * .4
+
+			pixels[index] = grey
+			pixels[index + 1] = grey
+			pixels[index + 2] = grey
+		}
+
+		context.putImageData(imageData, 0, 0)
+
+		let dimBlob = await new Promise((resolve) => canvasElement.toBlob(resolve, `image/jpeg`, .85))
+		let dimUrl = dimBlob ? URL.createObjectURL(dimBlob) : stageUrl
+
+		photoDimCache.set(photo.id, dimUrl)
+
+		return dimUrl
+	} catch {
+		return stageUrl
+	}
+}
+
+// The canvas is as large as the picture is drawn, so the circle can be kept inside it, the circle is only there for the profile picture, outside it the picture is dark and grey, inside it is as it is
+function layoutPhotoStage() {
+	let photo = getViewerPhoto()
+	let stageElement = document.getElementById(`photoStage`)
+	let canvasElement = document.getElementById(`photoCanvas`)
+	let baseElement = document.getElementById(`photoBase`)
+
+	if(!photo || !baseElement.naturalWidth){
+		return
+	}
+
+	let stageWidth = stageElement.clientWidth
+	let stageHeight = stageElement.clientHeight
+	let fit = Math.min(stageWidth / baseElement.naturalWidth, stageHeight / baseElement.naturalHeight)
+
+	photoViewer.canvasWidth = baseElement.naturalWidth * fit
+	photoViewer.canvasHeight = baseElement.naturalHeight * fit
+
+	canvasElement.style.height = `${photoViewer.canvasHeight}px`
+	canvasElement.style.width = `${photoViewer.canvasWidth}px`
+
+	// A picture that was stored without its size gets it now
+	if(!photo.width || !photo.height){
+		photo.width = baseElement.naturalWidth
+		photo.height = baseElement.naturalHeight
+
+		saveData()
+	}
+
+	let isProfile = photo.isProfile === true
+
+	canvasElement.classList.toggle(`masked`, isProfile)
+	canvasElement.classList.toggle(`editable`, isProfile && isEditMode)
+	document.getElementById(`photoRing`).hidden = !isProfile
+	document.getElementById(`photoScaleBox`).hidden = !isProfile || !isEditMode
+
+	if(isProfile){
+		// The canvas of the circle has as many pixels as the screen can show, so the ring is sharp
+		let ringElement = document.getElementById(`photoRing`)
+		let pixelRatio = window.devicePixelRatio || 1
+
+		if(ringElement.width != Math.round(photoViewer.canvasWidth * pixelRatio) || ringElement.height != Math.round(photoViewer.canvasHeight * pixelRatio)){
+			ringElement.width = Math.round(photoViewer.canvasWidth * pixelRatio)
+			ringElement.height = Math.round(photoViewer.canvasHeight * pixelRatio)
+		}
+
+		document.getElementById(`photoScale`).value = Math.round(photo.crop.scale * 100)
+
+		layoutPhotoCircle()
+	}
+}
+
+// Keeps the circle inside the picture, and puts the ring, and the clip of the colour picture, where the crop says
+function layoutPhotoCircle() {
+	let photo = getViewerPhoto()
+
+	if(!photo?.isProfile){
+		return
+	}
+
+	let diameter = photo.crop.scale * Math.min(photoViewer.canvasWidth, photoViewer.canvasHeight)
+	let radius = diameter / 2
+
+	photo.crop.x = Math.min(Math.max(photo.crop.x, radius / photoViewer.canvasWidth), 1 - radius / photoViewer.canvasWidth)
+	photo.crop.y = Math.min(Math.max(photo.crop.y, radius / photoViewer.canvasHeight), 1 - radius / photoViewer.canvasHeight)
+
+	// The circle is drawn with the colour picture and its ring in one step on a canvas, so the picture inside the circle is always the part of the picture that is under it, the two layers of the earlier version were moved apart and the browser showed the picture inside the circle a few frames late
+	let ringElement = document.getElementById(`photoRing`)
+	let litElement = document.getElementById(`photoLit`)
+	let context = ringElement.getContext(`2d`)
+	let ratio = ringElement.width / photoViewer.canvasWidth
+	let centerX = photo.crop.x * photoViewer.canvasWidth
+	let centerY = photo.crop.y * photoViewer.canvasHeight
+
+	context.setTransform(ratio, 0, 0, ratio, 0, 0)
+	context.clearRect(0, 0, photoViewer.canvasWidth, photoViewer.canvasHeight)
+
+	if(litElement.complete && litElement.naturalWidth > 0){
+		context.save()
+		context.beginPath()
+		context.arc(centerX, centerY, radius, 0, Math.PI * 2)
+		context.clip()
+		context.drawImage(litElement, 0, 0, photoViewer.canvasWidth, photoViewer.canvasHeight)
+		context.restore()
+	}
+
+	context.beginPath()
+	context.arc(centerX, centerY, radius + 1.5, 0, Math.PI * 2)
+	context.lineWidth = 1
+	context.strokeStyle = `rgba(0, 0, 0, .45)`
+	context.stroke()
+	context.beginPath()
+	context.arc(centerX, centerY, radius, 0, Math.PI * 2)
+	context.lineWidth = 3
+	context.strokeStyle = `#ffffff`
+	context.stroke()
+}
+
+// The crop is written, and the header picture follows, only when the change is finished, when the pointer is let go or the slider is let go, while it is changing only the circle of the viewer moves, so nothing is saved and nothing else is drawn
+function commitPhotoCrop() {
+	clearTimeout(photoViewer.saveTimer)
+
+	renderProfileBadge()
+	saveData()
+}
+
+function startPhotoDrag(event) {
+	let photo = getViewerPhoto()
+
+	if(!photo?.isProfile || !isEditMode || event.target.closest(`#photoScaleBox`)){
+		return
+	}
+
+	event.preventDefault()
+
+	let startX = event.clientX
+	let startY = event.clientY
+	let startCropX = photo.crop.x
+	let startCropY = photo.crop.y
+	let canvasElement = document.getElementById(`photoCanvas`)
+
+	canvasElement.setPointerCapture(event.pointerId)
+	canvasElement.classList.add(`dragging`)
+
+	let pendingFrame = null
+	let moveCircle = (moveEvent) => {
+		photo.crop.x = startCropX + (moveEvent.clientX - startX) / photoViewer.canvasWidth
+		photo.crop.y = startCropY + (moveEvent.clientY - startY) / photoViewer.canvasHeight
+
+		// One draw for each frame of the screen, however many moves came in
+		pendingFrame ??= requestAnimationFrame(() => {
+			pendingFrame = null
+
+			layoutPhotoCircle()
+		})
+	}
+	let endDrag = () => {
+		if(pendingFrame !== null){
+			cancelAnimationFrame(pendingFrame)
+			pendingFrame = null
+		}
+
+		layoutPhotoCircle()
+		commitPhotoCrop()
+
+		canvasElement.classList.remove(`dragging`)
+		canvasElement.removeEventListener(`pointermove`, moveCircle)
+		canvasElement.removeEventListener(`pointerup`, endDrag)
+		canvasElement.removeEventListener(`pointercancel`, endDrag)
+	}
+
+	canvasElement.addEventListener(`pointermove`, moveCircle)
+	canvasElement.addEventListener(`pointerup`, endDrag)
+	canvasElement.addEventListener(`pointercancel`, endDrag)
+}
+
+function updatePhotoScale(value) {
+	let photo = getViewerPhoto()
+
+	if(!photo?.isProfile || !isEditMode){
+		return
+	}
+
+	photo.crop.scale = Math.min(Math.max(Number(value) / 100, .1), 1)
+
+	cancelAnimationFrame(photoViewer.scaleFrame)
+
+	photoViewer.scaleFrame = requestAnimationFrame(layoutPhotoCircle)
+}
+
+// The source of the photo is saved a moment after the last change in the box, and when the viewer closes or the photo changes
+function savePhotoNoteSoon() {
+	clearTimeout(photoViewer.noteTimer)
+
+	photoViewer.noteTimer = setTimeout(savePhotoNote, 200)
+}
+
+function savePhotoNote() {
+	clearTimeout(photoViewer.noteTimer)
+
+	let photo = getViewerPhoto()
+
+	if(!photo || !isEditMode){
+		return
+	}
+
+	let noteText = document.getElementById(`photoNote`).value.trim()
+	let previousNote = photo.note ?? ``
+
+	if(noteText == previousNote){
+		return
+	}
+
+	let addedAt = getSourceAddedAt(previousNote, noteText, photo.sourceAddedAt)
+
+	if(noteText == ``){
+		delete photo.note
+		delete photo.sourceAddedAt
+	} else {
+		photo.note = noteText
+
+		if(addedAt){
+			photo.sourceAddedAt = addedAt
+		}
+	}
+
+	saveData()
+}
+
+function showPhotoAtOffset(offset) {
+	savePhotoNote()
+
+	let photos = getViewerPhotos()
+
+	if(photos.length < 2){
+		return
+	}
+
+	let index = photos.indexOf(getViewerPhoto())
+
+	photoViewer.currentId = photos[(index + offset + photos.length) % photos.length].id
+
+	renderPhotoViewer()
+}
+
+// Only one photo of a person is the profile picture, a click on the star of the profile picture takes the star away
+function togglePhotoStar() {
+	let person = persons[photoViewer.personId]
+	let photo = getViewerPhoto()
+
+	if(!photo || !isEditMode){
+		return
+	}
+
+	let isStarring = photo.isProfile !== true
+
+	for(let otherPhoto of person.photos){
+		otherPhoto.isProfile = false
+	}
+
+	if(isStarring){
+		photo.isProfile = true
+		photo.crop = { x : .5, y : .5, scale : .7, ...(photo.crop ?? {}) }
+	}
+
+	saveData()
+	renderPhotoViewer()
+	renderProfileBadge()
+}
+
+// Writes the date that is typed under the picture when it is a date, a month needs a year and a day needs a month, an empty box is no date, the photos are put in order again
+function updatePhotoDate() {
+	let photo = getViewerPhoto()
+	let person = persons[photoViewer.personId]
+
+	if(!photo || !isEditMode){
+		return
+	}
+
+	let dayText = document.getElementById(`photoDay`).value.trim()
+	let monthText = document.getElementById(`photoMonth`).value.trim()
+	let yearText = document.getElementById(`photoYear`).value.trim()
+
+	for(let elementId of [`photoDay`, `photoMonth`, `photoYear`]){
+		document.getElementById(elementId).classList.remove(`invalid`)
+	}
+
+	if(yearText != `` && yearText.length < 4){
+		return
+	}
+
+	let issue = yearText == `` && (monthText != `` || dayText != ``) ? `photoYear` : yearText == `` ? null : getDateIssue(dayText, monthText, yearText) != `` ? `photoYear` : null
+
+	if(issue){
+		document.getElementById(issue).classList.add(`invalid`)
+
+		return
+	}
+
+	photo.year = yearText == `` ? null : Number(yearText)
+	photo.month = yearText == `` || monthText == `` ? null : Number(monthText)
+	photo.day = yearText == `` || monthText == `` || dayText == `` ? null : Number(dayText)
+	person.photos = sortPhotos(person.photos)
+
+	saveData()
+
+	document.getElementById(`photoCounter`).textContent = `${person.photos.indexOf(photo) + 1} / ${person.photos.length}`
+}
+
+// Upload turns Edit Mode on, a picture is only added in Edit Mode, and then the file box opens
+function choosePhotoFiles() {
+	if(!isEditMode){
+		enterEditMode()
+	}
+
+	document.getElementById(`photoInput`).click()
+}
+
+function readPhotoSize(blob) {
+	return new Promise((resolve) => {
+		let url = URL.createObjectURL(blob)
+		let imageElement = new Image()
+
+		imageElement.onload = () => {
+			URL.revokeObjectURL(url)
+			resolve({ height : imageElement.naturalHeight, width : imageElement.naturalWidth })
+		}
+		imageElement.onerror = () => {
+			URL.revokeObjectURL(url)
+			resolve(null)
+		}
+		imageElement.src = url
+	})
+}
+
+// Each chosen image goes into the database and gets a description on the person, the first picture of a person with no profile picture becomes it
+async function uploadPhotos(event) {
+	let files = [...event.target.files].filter((file) => file.type.startsWith(`image/`))
+
+	event.target.value = ``
+
+	let person = persons[photoViewer.personId]
+
+	if(!person || files.length == 0){
+		return
+	}
+
+	let firstNewId = null
+
+	for(let file of files){
+		let size = await readPhotoSize(file)
+
+		if(!size){
+			continue
+		}
+
+		let photoId = generatePhotoId()
+
+		try {
+			await putPhotoBlob(photoId, file)
+
+			if(!(await getPhotoBlob(photoId))){
+				throw new Error(`The browser did not keep it.`)
+			}
+		} catch(error) {
+			window.alert(`The photo could not be stored. ${error.message}`)
+
+			break
+		}
+
+		person.photos = [...(person.photos ?? []), {
+			id : photoId,
+			width : size.width,
+			height : size.height,
+			day : null,
+			month : null,
+			year : null,
+			isProfile : false,
+			crop : { x : .5, y : .5, scale : .7 }
+		}]
+		firstNewId ??= photoId
+	}
+
+	if(!firstNewId){
+		return
+	}
+
+	if(!getProfilePhoto(person)){
+		person.photos.find((photo) => photo.id == firstNewId).isProfile = true
+	}
+
+	person.photos = sortPhotos(person.photos)
+	photoViewer.currentId = firstNewId
+
+	saveData()
+	renderPhotoViewer()
+	renderProfileBadge()
+}
+
+async function deleteViewerPhoto() {
+	let person = persons[photoViewer.personId]
+	let photo = getViewerPhoto()
+
+	if(!photo || !isEditMode || !window.confirm(`Delete this photo? It is removed from the gallery for good.`)){
+		return
+	}
+
+	let photos = person.photos
+	let index = photos.indexOf(photo)
+
+	person.photos = photos.filter((otherPhoto) => otherPhoto !== photo)
+
+	if(person.photos.length == 0){
+		delete person.photos
+	}
+
+	photoViewer.currentId = (person.photos?.[Math.min(index, person.photos.length - 1)] ?? null)?.id ?? null
+
+	saveData()
+
+	try {
+		await deletePhotoBlob(photo.id)
+	} catch {
+		// The picture stays in the database and is shown nowhere
+	}
+
+	renderPhotoViewer()
+	renderProfileBadge()
+}
+
+document.addEventListener(`keydown`, (event) => {
+	if(!document.getElementById(`photoDialog`).open || event.target.matches(`input, textarea`)){
+		return
+	}
+
+	if(event.key == `ArrowLeft`){
+		event.preventDefault()
+		showPhotoAtOffset(-1)
+	} else if(event.key == `ArrowRight`){
+		event.preventDefault()
+		showPhotoAtOffset(1)
+	}
+}, true)
+
+window.addEventListener(`resize`, () => {
+	if(document.getElementById(`photoDialog`).open){
+		layoutPhotoStage()
+	}
+})
+
+// Edit Mode can be turned on in the viewer by Upload, the viewer draws again so its controls follow
+let originalSetEditModeForPhotos = setEditMode
+
+setEditMode = (...editArguments) => {
+	originalSetEditModeForPhotos(...editArguments)
+
+	if(document.getElementById(`photoDialog`).open){
+		renderPhotoViewer()
+	}
+}
+
+// The header picture is drawn each time a person is shown
+let originalViewPersonForPhotos = viewPerson
+
+viewPerson = (...viewArguments) => {
+	let result = originalViewPersonForPhotos(...viewArguments)
+
+	renderProfileBadge()
+
+	return result
+}
+
+// Export carries the pictures inside the file, each as a data address, import writes them to the database again
+function blobToDataUrl(blob) {
+	return new Promise((resolve, reject) => {
+		let reader = new FileReader()
+
+		reader.onload = () => resolve(reader.result)
+		reader.onerror = () => reject(reader.error)
+		reader.readAsDataURL(blob)
+	})
+}
+
+function dataUrlToBlob(dataUrl) {
+	let [header, base64Text] = dataUrl.split(`,`)
+	let type = header.match(/^data:([^;,]*)/)?.[1] || `application/octet-stream`
+	let binaryText = atob(base64Text)
+	let bytes = new Uint8Array(binaryText.length)
+
+	for(let index = 0; index < binaryText.length; index += 1){
+		bytes[index] = binaryText.charCodeAt(index)
+	}
+
+	return new Blob([bytes], { type : type })
+}
+
+// The pictures that the people hold a description of, read from the database, a picture that the database cannot give is read from the address it was shown from, if it was shown, and the ones that cannot be read at all are counted so the export can say so
+let lastExportMissingPhotoCount = 0
+
+async function buildExportMedia() {
+	let media = {}
+
+	lastExportMissingPhotoCount = 0
+
+	for(let photoId of collectPhotoIds(persons)){
+		let blob = await getPhotoBlob(photoId).catch(() => null)
+
+		if(!blob && photoUrlCache.has(photoId)){
+			blob = await fetch(photoUrlCache.get(photoId)).then((response) => response.blob()).catch(() => null)
+		}
+
+		if(blob){
+			media[photoId] = await blobToDataUrl(blob)
+		} else {
+			lastExportMissingPhotoCount += 1
+		}
+	}
+
+	return media
+}
+
+// Writes the pictures of a file to the database, only the ones that are asked for when a list of ids is given, a picture that cannot be read is skipped
+async function writeImportedMedia(media, photoIds = null) {
+	if(!isPlainObject(media)){
+		return
+	}
+
+	for(let [photoId, value] of Object.entries(media)){
+		if(photoIds && !photoIds.has(photoId)){
+			continue
+		}
+
+		try {
+			await putPhotoBlob(photoId, typeof value == `string` ? dataUrlToBlob(value) : value)
+		} catch {
+			// A picture that cannot be written is shown as missing
+		}
+	}
+}
+
+// The export is a zip, the index as index.json and the photos as files in a folder, each file is named by the id of the person, the name, the date of the photo when it has one, and a number when that would be the same name as another, the zip is written here without a library, files are stored as they are, a photo is a compressed picture already, and read here with the browser's own decompression when a zip made by another program is imported
+let crc32Table = null
+
+function getCrc32(bytes) {
+	if(!crc32Table){
+		crc32Table = new Uint32Array(256)
+
+		for(let index = 0; index < 256; index += 1){
+			let value = index
+
+			for(let bit = 0; bit < 8; bit += 1){
+				value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1
+			}
+
+			crc32Table[index] = value >>> 0
+		}
+	}
+
+	let crc = 0xffffffff
+
+	for(let index = 0; index < bytes.length; index += 1){
+		crc = crc32Table[(crc ^ bytes[index]) & 0xff] ^ (crc >>> 8)
+	}
+
+	return (crc ^ 0xffffffff) >>> 0
+}
+
+// entries are { name, bytes }, the result is a Blob
+function buildZipBlob(entries) {
+	let encoder = new TextEncoder()
+	let now = new Date()
+	let dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | Math.floor(now.getSeconds() / 2)
+	let dosDate = (Math.max(now.getFullYear() - 1980, 0) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()
+	let localParts = []
+	let centralParts = []
+	let offset = 0
+
+	for(let entry of entries){
+		let nameBytes = encoder.encode(entry.name)
+		let crc = getCrc32(entry.bytes)
+		let localHeader = new DataView(new ArrayBuffer(30))
+
+		localHeader.setUint32(0, 0x04034b50, true)
+		localHeader.setUint16(4, 20, true)
+		localHeader.setUint16(6, 0x0800, true)
+		localHeader.setUint16(8, 0, true)
+		localHeader.setUint16(10, dosTime, true)
+		localHeader.setUint16(12, dosDate, true)
+		localHeader.setUint32(14, crc, true)
+		localHeader.setUint32(18, entry.bytes.length, true)
+		localHeader.setUint32(22, entry.bytes.length, true)
+		localHeader.setUint16(26, nameBytes.length, true)
+		localHeader.setUint16(28, 0, true)
+
+		let centralHeader = new DataView(new ArrayBuffer(46))
+
+		centralHeader.setUint32(0, 0x02014b50, true)
+		centralHeader.setUint16(4, 20, true)
+		centralHeader.setUint16(6, 20, true)
+		centralHeader.setUint16(8, 0x0800, true)
+		centralHeader.setUint16(10, 0, true)
+		centralHeader.setUint16(12, dosTime, true)
+		centralHeader.setUint16(14, dosDate, true)
+		centralHeader.setUint32(16, crc, true)
+		centralHeader.setUint32(20, entry.bytes.length, true)
+		centralHeader.setUint32(24, entry.bytes.length, true)
+		centralHeader.setUint16(28, nameBytes.length, true)
+		centralHeader.setUint32(42, offset, true)
+
+		localParts.push(localHeader.buffer, nameBytes, entry.bytes)
+		centralParts.push(centralHeader.buffer, nameBytes)
+
+		offset += 30 + nameBytes.length + entry.bytes.length
+	}
+
+	let centralSize = centralParts.reduce((total, part) => total + (part.byteLength ?? part.length), 0)
+	let endRecord = new DataView(new ArrayBuffer(22))
+
+	endRecord.setUint32(0, 0x06054b50, true)
+	endRecord.setUint16(8, entries.length, true)
+	endRecord.setUint16(10, entries.length, true)
+	endRecord.setUint32(12, centralSize, true)
+	endRecord.setUint32(16, offset, true)
+
+	return new Blob([...localParts, ...centralParts, endRecord.buffer], { type : `application/zip` })
+}
+
+// The files of a zip, a Map from the name to { read } where read gives the bytes
+function readZipEntries(arrayBuffer) {
+	let view = new DataView(arrayBuffer)
+	let bytes = new Uint8Array(arrayBuffer)
+	let decoder = new TextDecoder()
+	let endOffset = -1
+
+	for(let index = arrayBuffer.byteLength - 22; index >= Math.max(0, arrayBuffer.byteLength - 22 - 65535); index -= 1){
+		if(view.getUint32(index, true) == 0x06054b50){
+			endOffset = index
+
+			break
+		}
+	}
+
+	if(endOffset == -1){
+		throw new Error(`This zip file could not be read.`)
+	}
+
+	let entryCount = view.getUint16(endOffset + 10, true)
+	let position = view.getUint32(endOffset + 16, true)
+	let entries = new Map()
+
+	for(let index = 0; index < entryCount; index += 1){
+		if(view.getUint32(position, true) != 0x02014b50){
+			throw new Error(`This zip file could not be read.`)
+		}
+
+		let method = view.getUint16(position + 10, true)
+		let compressedSize = view.getUint32(position + 20, true)
+		let nameLength = view.getUint16(position + 28, true)
+		let extraLength = view.getUint16(position + 30, true)
+		let commentLength = view.getUint16(position + 32, true)
+		let localOffset = view.getUint32(position + 42, true)
+		let name = decoder.decode(bytes.subarray(position + 46, position + 46 + nameLength))
+		let dataStart = localOffset + 30 + view.getUint16(localOffset + 26, true) + view.getUint16(localOffset + 28, true)
+
+		entries.set(name, {
+			read : async () => {
+				let storedBytes = bytes.subarray(dataStart, dataStart + compressedSize)
+
+				if(method == 0){
+					return storedBytes
+				}
+
+				if(method == 8 && typeof DecompressionStream != `undefined`){
+					return new Uint8Array(await new Response(new Blob([storedBytes]).stream().pipeThrough(new DecompressionStream(`deflate-raw`))).arrayBuffer())
+				}
+
+				throw new Error(`This zip file uses a compression that this browser cannot read.`)
+			}
+		})
+
+		position += 46 + nameLength + extraLength + commentLength
+	}
+
+	return entries
+}
+
+let photoFileTypes = {
+	avif : `image/avif`,
+	bmp : `image/bmp`,
+	gif : `image/gif`,
+	heic : `image/heic`,
+	heif : `image/heif`,
+	jpeg : `image/jpeg`,
+	jpg : `image/jpeg`,
+	png : `image/png`,
+	svg : `image/svg+xml`,
+	tif : `image/tiff`,
+	tiff : `image/tiff`,
+	webp : `image/webp`
+}
+
+function getPhotoFileExtension(blob) {
+	let type = `${blob.type ?? ``}`.toLowerCase()
+	let found = Object.entries(photoFileTypes).find(([extension, mimeType]) => mimeType == type && extension != `jpeg` && extension != `tif`)
+
+	return found ? found[0] : type.startsWith(`image/`) ? type.slice(6).replace(/[^a-z0-9]/g, ``) || `img` : `img`
+}
+
+// The name of the file of a photo, the id of the person, the name, the date when there is one, and a number when the name is already taken, nothing that a file system does not allow
+function buildPhotoFileName(person, personId, photo, blob, usedNames) {
+	let cleanText = (text) => `${text}`.replace(/[\\/:*?"<>|\u0000-\u001f]/g, ``).replace(/'/g, ``).replace(/\s+/g, ` `).trim()
+	let nameText = cleanText(getNameLabel(person)) || `Unnamed`
+	let dateText = photo.year == null ? `` : [photo.year, photo.month, photo.day].filter((part) => part != null).map((part, index) => index == 0 ? `${part}`.padStart(4, `0`) : `${part}`.padStart(2, `0`)).join(`-`)
+	let baseName = [`${personId}`, nameText, dateText].filter((part) => part != ``).join(` - `)
+	let extension = getPhotoFileExtension(blob)
+	let counter = 1
+	let fileName = `photos/${baseName}.${extension}`
+
+	while(usedNames.has(fileName.toLowerCase())){
+		counter += 1
+		fileName = `photos/${baseName} (${counter}).${extension}`
+	}
+
+	usedNames.add(fileName.toLowerCase())
+
+	return fileName
+}
+
+// The export, a zip with the index and the photos when any person has a photo, and the index alone as before when none has, the index lists the file of each photo, a photo that the database cannot give is left out and counted so the export can say so
+async function exportData() {
+	let today = new Date()
+	let dateText = `${today.getFullYear()}-${`${today.getMonth() + 1}`.padStart(2, `0`)}-${`${today.getDate()}`.padStart(2, `0`)}`
+
+	try {
+		let fileData = copyJson(buildExportData())
+		let photoEntries = []
+		let usedNames = new Set()
+		let missingCount = 0
+
+		for(let [personId, person] of Object.entries(fileData.persons)){
+			for(let photo of person.photos ?? []){
+				let blob = await getPhotoBlob(photo.id).catch(() => null)
+
+				if(!blob && photoUrlCache.has(photo.id)){
+					blob = await fetch(photoUrlCache.get(photo.id)).then((response) => response.blob()).catch(() => null)
+				}
+
+				if(!blob){
+					missingCount += 1
+
+					continue
+				}
+
+				photo.file = buildPhotoFileName(person, personId, photo, blob, usedNames)
+
+				photoEntries.push({
+					name : photo.file,
+					bytes : new Uint8Array(await blob.arrayBuffer())
+				})
+			}
+		}
+
+		if(missingCount > 0){
+			window.alert(`${describeCount(missingCount, `photo is`, `photos are`)} not in the database of this browser, so the file will not hold ${missingCount == 1 ? `its picture` : `their pictures`}.`)
+		}
+
+		let indexText = JSON.stringify(fileData, null, `\t`)
+
+		if(photoEntries.length == 0){
+			downloadBlob(new Blob([indexText], { type : `application/json` }), `relation-index-${dateText}.json`)
+		} else {
+			downloadBlob(buildZipBlob([{ name : `index.json`, bytes : new TextEncoder().encode(indexText) }, ...photoEntries]), `relation-index-${dateText}.zip`)
+		}
+
+		markExported(today.toISOString())
+	} catch(error) {
+		window.alert(`The export could not be made. ${error.message}`)
+	}
+}
+
+// What is chosen to import is a zip made by Export, or an index on its own, an index from before photos has none, and an index with the pictures inside it as data addresses from the first version of photos is read too, in each case the result is the data and the pictures by photo id
+async function readImportSource(file) {
+	let arrayBuffer = await file.arrayBuffer()
+	let firstBytes = new Uint8Array(arrayBuffer, 0, Math.min(4, arrayBuffer.byteLength))
+	let mediaBlobs = {}
+	let data
+
+	if(firstBytes[0] == 0x50 && firstBytes[1] == 0x4b){
+		let entries = readZipEntries(arrayBuffer)
+		let indexName = entries.has(`index.json`) ? `index.json` : [...entries.keys()].find((name) => !name.includes(`/`) && name.toLowerCase().endsWith(`.json`))
+
+		if(!indexName){
+			throw new Error(`This zip file has no index.json in it.`)
+		}
+
+		try {
+			data = JSON.parse(new TextDecoder().decode(await entries.get(indexName).read()))
+		} catch {
+			throw new Error(`The index in this zip file is not valid JSON.`)
+		}
+
+		let lowerCaseNames = new Map([...entries.keys()].map((name) => [name.toLowerCase(), name]))
+
+		for(let person of isPlainObject(data?.persons) ? Object.values(data.persons) : []){
+			for(let photo of Array.isArray(person?.photos) ? person.photos : []){
+				let entryName = typeof photo?.file == `string` ? entries.has(photo.file) ? photo.file : lowerCaseNames.get(photo.file.toLowerCase()) : null
+
+				if(entryName){
+					let extension = entryName.split(`.`).pop().toLowerCase()
+
+					mediaBlobs[photo.id] = new Blob([await entries.get(entryName).read()], { type : photoFileTypes[extension] ?? `application/octet-stream` })
+				}
+			}
+		}
+	} else {
+		try {
+			data = JSON.parse(new TextDecoder().decode(arrayBuffer))
+		} catch {
+			throw new Error(`This file could not be read, it is not a zip or a valid JSON file, only a file made by Export can be imported.`)
+		}
+
+		if(isPlainObject(data?.media)){
+			for(let [photoId, dataUrl] of Object.entries(data.media)){
+				if(typeof dataUrl == `string` && dataUrl.startsWith(`data:`)){
+					mediaBlobs[photoId] = dataUrlToBlob(dataUrl)
+				}
+			}
+		}
+	}
+
+	validateImportData(data)
+
+	data.mediaBlobs = mediaBlobs
+
+	return data
+}

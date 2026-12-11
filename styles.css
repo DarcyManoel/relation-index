@@ -3778,7 +3778,7 @@ body:not(.editMode){
 }
 
 /* The modals that have sources are two islands in front of the blur, the data on the left and the sources on the right, the box for a new source stays at the top of its island and only the rows under it scroll */
-body dialog:is(#nameDialog, #dateDialog, #genderDialog, #relationsDialog, #lifeEventDialog){
+body dialog:is(#nameDialog, #dateDialog, #genderDialog, #relationsDialog, #lifeEventDialog, #photoDialog){
 	background: none;
 	backdrop-filter: none;
 	box-shadow: none;
@@ -4845,5 +4845,291 @@ body>#treePrintSheet{
 				}
 			}
 		}
+	}
+}
+
+/* The profile picture in the header and in the dossier, the picture is placed by the crop and cut to the circle, the silhouette is hidden while there is one, and a click on the badge opens the photos */
+body #profile #header>.silhouette{
+	cursor: pointer;
+	overflow: hidden;
+	&.hasPhoto::after{
+		display: none;
+	}
+	>img{
+		max-width: none;
+		pointer-events: none;
+		position: absolute;
+	}
+}
+.dossierHeader>.silhouette.hasPhoto{
+	overflow: hidden;
+	&::after{
+		display: none;
+	}
+	>img{
+		max-width: none;
+		position: absolute;
+	}
+}
+
+/* The photo viewer, the dialog fills the window and is clear, the frame is the box, the arrows are outside it on both sides */
+body dialog#photoDialog[open]{
+	align-items: center;
+	background: none;
+	border: none;
+	box-shadow: none;
+	display: flex;
+	gap: 1.5em;
+	height: 100dvh;
+	inset: 0;
+	justify-content: center;
+	margin: 0;
+	max-height: none;
+	max-width: none;
+	outline: none;
+	overflow: hidden;
+	padding: 1.5em;
+	width: 100vw;
+	>.photoArrow{
+		align-items: center;
+		background: rgb(var(--surfaceRgb) / .95);
+		border: none;
+		border-radius: 50%;
+		box-shadow: 0 .1em .6em rgba(0, 0, 0, .25);
+		color: var(--text);
+		cursor: pointer;
+		display: flex;
+		flex: none;
+		font-size: 1.4em;
+		height: 2.4em;
+		justify-content: center;
+		width: 2.4em;
+		&[hidden]{
+			display: none;
+		}
+		@media (max-width: 44em){
+			position: absolute;
+			z-index: 2;
+			&#photoPrevious{
+				left: .5em;
+			}
+			&#photoNext{
+				right: .5em;
+			}
+		}
+	}
+	>.photoColumn{
+		display: flex;
+		flex: none;
+		flex-direction: column;
+		gap: 1em;
+		max-height: calc(100dvh - 3em);
+		min-width: 0;
+		width: min(72em, calc(100vw - 12em));
+		>.photoSourceForm{
+			display: block;
+			flex: none;
+			margin: 0;
+			>.sourceIsland{
+				backdrop-filter: none;
+				background: var(--surface);
+				max-height: 13em;
+				width: 100%;
+				&[hidden]{
+					display: none;
+				}
+				&.reading>.sourceInput,
+				&.reading>.sourceEntries{
+					display: none;
+				}
+				&:not(.reading)>.photoSourceView{
+					display: none;
+				}
+			}
+		}
+	}
+	.photoFrame{
+		background: var(--surface);
+		border-radius: 1em;
+		box-shadow: 0 .5em 2em rgba(0, 0, 0, .4);
+		display: flex;
+		flex: 0 1 auto;
+		flex-direction: column;
+		min-height: 0;
+		min-width: 0;
+		overflow: hidden;
+		>.photoStage{
+			align-items: center;
+			background: #14161b;
+			display: flex;
+			flex: none;
+			height: min(52dvh, 46em);
+			justify-content: center;
+			overflow: hidden;
+			position: relative;
+			>.photoCounter{
+				background: rgba(0, 0, 0, .55);
+				border-radius: 1em;
+				color: #ffffff;
+				font-size: .8em;
+				left: 1em;
+				padding: .25em .8em;
+				position: absolute;
+				top: 1em;
+				z-index: 3;
+				&[hidden]{
+					display: none;
+				}
+			}
+			>.photoEmpty,
+			>.photoMissing{
+				color: #9aa0ad;
+				padding: 2em;
+				text-align: center;
+			}
+			>.photoMissing[hidden]{
+				display: none;
+			}
+			&:not(.empty)>.photoEmpty{
+				display: none;
+			}
+			>.photoCanvas{
+				contain: layout paint;
+				position: relative;
+				touch-action: none;
+				&[hidden]{
+					display: none;
+				}
+				>img{
+					display: block;
+					height: 100%;
+					left: 0;
+					position: absolute;
+					top: 0;
+					user-select: none;
+					width: 100%;
+					&[hidden]{
+						display: none;
+					}
+				}
+				>#photoLit{
+					display: none;
+				}
+				>.photoRing{
+					height: 100%;
+					left: 0;
+					pointer-events: none;
+					position: absolute;
+					top: 0;
+					width: 100%;
+					z-index: 2;
+					&[hidden]{
+						display: none;
+					}
+				}
+				&.editable{
+					cursor: grab;
+					&.dragging{
+						cursor: grabbing;
+					}
+				}
+			}
+			>.photoScaleBox{
+				align-items: center;
+				background: rgba(0, 0, 0, .65);
+				border-radius: 2em;
+				bottom: 1em;
+				color: #ffffff;
+				display: flex;
+				font-size: .8em;
+				gap: .8em;
+				left: 50%;
+				padding: .5em 1.2em;
+				position: absolute;
+				translate: -50% 0;
+				width: min(18em, 70%);
+				z-index: 3;
+				&[hidden]{
+					display: none;
+				}
+				>input{
+					flex: 1;
+					min-width: 0;
+				}
+			}
+		}
+		>.photoFooter{
+			align-items: center;
+			display: flex;
+			flex: none;
+			flex-wrap: wrap;
+			gap: .75em;
+			padding: .75em 1em;
+			>button{
+				background: rgb(var(--controlRgb) / .3);
+				border: none;
+				border-radius: .75em;
+				color: var(--text);
+				cursor: pointer;
+				font: inherit;
+				padding: .5em 1em;
+				&[hidden]{
+					display: none;
+				}
+				&:disabled{
+					cursor: default;
+				}
+				&.photoStar{
+					color: var(--textMuted);
+					font-size: 1.2em;
+					line-height: 1;
+					padding: .3em .55em;
+					&.active{
+						color: #e0a21b;
+					}
+				}
+				&.photoDelete{
+					margin-left: auto;
+				}
+			}
+			>.photoDate{
+				align-items: center;
+				display: flex;
+				gap: .4em;
+				>input{
+					background: rgb(var(--controlRgb) / .2);
+					border: none;
+					border-radius: .6em;
+					color: var(--text);
+					padding: .5em .6em;
+					text-align: center;
+					width: 3em;
+					&#photoYear{
+						width: 4.5em;
+					}
+					&[hidden]{
+						display: none;
+					}
+					&.invalid{
+						outline: .15em solid #d9534f;
+					}
+				}
+			}
+		}
+	}
+}
+
+/* The silhouette and the profile picture are never shown together, the silhouette is drawn only when the badge holds no picture */
+body #profile #header>.silhouette:has(>img)::after,
+body #profile #header>.silhouette.hasPhoto::after{
+	display: none;
+}
+
+/* The photo viewer has no blur anywhere, a blur behind something that changes on every frame is worked out again on every frame, the backdrop is plain and dark */
+body dialog#photoDialog{
+	backdrop-filter: none;
+	&::backdrop{
+		backdrop-filter: none;
+		background: rgba(8, 9, 12, .72);
 	}
 }
