@@ -4409,6 +4409,47 @@ body:not(.editMode) #lifeEvents .content.custom>.description>.placeLink{
 	pointer-events: auto;
 }
 
+/* The sources of the events of a person at a place, under the kind of event in the place connections */
+body dialog#placeConnectionsDialog .row .info>.sources{
+	color: var(--textMuted);
+	display: block;
+	font-size: .85em;
+	margin-top: .15em;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+/* Under the note of a person, the moment of the newest line on the left and the session source button on the right */
+body dialog#personDetailsDialog .noteEditor>.noteFooter{
+	align-items: center;
+	display: flex;
+	gap: .5em;
+	margin-top: .35em;
+	>.sessionSourceButton{
+		background: var(--text);
+		border: none;
+		border-radius: .75em;
+		color: var(--textOnStrong);
+		cursor: pointer;
+		font: inherit;
+		font-size: .85em;
+		line-height: 1.2;
+		margin-left: auto;
+		padding: .45em .8em;
+		&:hover:not(:disabled){
+			background: #333;
+		}
+		&:disabled{
+			background: rgb(var(--controlRgb) / .5);
+			color: var(--textMuted);
+			cursor: not-allowed;
+		}
+	}
+}
+body:not(.editMode) dialog#personDetailsDialog .noteEditor>.noteFooter>.sessionSourceButton{
+	display: none;
+}
+
 /* The names of the family timeline can be reached by the keyboard, the name and its bar light up together */
 #timeline .barLabel.kbdFocus{
 	background: rgb(var(--controlRgb) / .3);

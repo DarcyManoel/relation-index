@@ -155,7 +155,10 @@
 				<div class="noteEditor">
 					<textarea id="personNote" placeholder="Note (optional), type @ to mention a person or paste a link" rows="4" autocomplete="off"></textarea>
 					<div class="mentionSuggestions" id="personMentionSuggestions" hidden></div>
-					<span class="sourceAddedAt" id="personNoteAddedAt" hidden></span>
+					<div class="noteFooter">
+						<span class="sourceAddedAt" id="personNoteAddedAt" hidden></span>
+						<button type="button" class="sessionSourceButton" id="personNoteSessionSource" onclick="addSessionSourceToPersonNote()">Use session source</button>
+					</div>
 				</div>
 				<div class="heading">Contact Information</div>
 				<div class="contactEditor" id="personContactRows"></div>

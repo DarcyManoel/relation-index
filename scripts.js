@@ -3210,9 +3210,13 @@ function sanitizePersonExtras(person) {
 		delete person.note
 	}
 
-	if(noteText == `` || !isValidSourceAddedAt(person.noteSourceAddedAt)){
-		delete person.noteSourceAddedAt
-	}
+	// The one moment of the whole note of the previous version goes onto its last line, and only lines that still exist keep a moment
+	let noteEntriesField = buildSourceEntriesField(noteText, person.noteSourceEntries, person.noteSourceAddedAt, true, `noteSourceEntries`)
+
+	delete person.noteSourceAddedAt
+	delete person.noteSourceEntries
+
+	Object.assign(person, noteEntriesField)
 }
 
 // A note or a source is one text now, the separate links of an older version are put at the end of that text, each as a source of its own, an address that is already in the text is not added twice, the links list of the person is removed, and the links of the relations, places and events become an empty list again because other code of the page expects the list to be there, this is done on every load and import so nothing that was saved is ever lost
@@ -3417,11 +3421,60 @@ function openPersonDetails() {
 
 	document.getElementById(`personDetailsTitle`).textContent = `Edit ${getNameLabel(person)}`
 	document.getElementById(`personNote`).value = person.note ?? ``
-	document.getElementById(`personNoteAddedAt`).textContent = person.note && isValidSourceAddedAt(person.noteSourceAddedAt) ? `Added ${formatSourceAddedAt(person.noteSourceAddedAt)}` : ``
-	document.getElementById(`personNoteAddedAt`).hidden = !(person.note && isValidSourceAddedAt(person.noteSourceAddedAt))
+
+	updatePersonNoteAddedAt(person)
+	updatePersonNoteSessionButton()
 
 	document.getElementById(`personDetailsDialog`).showModal()
 }
+
+// The box of the note is plain text, the moments are never typed, the fine line under it only says when the newest dated line was added, each line shows its own moment on the profile
+function updatePersonNoteAddedAt(person) {
+	let newestAddedAt = (person.noteSourceEntries ?? [])
+		.map((entry) => entry.addedAt)
+		.filter(isValidSourceAddedAt)
+		.sort()
+		.at(-1)
+	let element = document.getElementById(`personNoteAddedAt`)
+
+	element.textContent = newestAddedAt ? `Newest line added ${formatSourceAddedAt(newestAddedAt)}` : ``
+	element.hidden = !newestAddedAt
+}
+
+// The session source can go into the note as a new line of its own, it is off when there is none or when the note already has it as a line
+function updatePersonNoteSessionButton() {
+	let buttonElement = document.getElementById(`personNoteSessionSource`)
+
+	if(!buttonElement){
+		return
+	}
+
+	let isMissing = sessionSourceText == ``
+	let isPresent = !isMissing && splitSourceEntryTexts(document.getElementById(`personNote`).value, true).some((line) => normalizeSourceKey(line) == normalizeSourceKey(sessionSourceText))
+
+	buttonElement.disabled = isMissing || isPresent
+	buttonElement.title = isMissing ? `Type a session source in the toolbar first` : isPresent ? `The session source is already a line of this note` : `Add the session source as a new line of this note`
+}
+
+// The session source goes at the end of the note on a line of its own, the lines that were there keep their moments, the new line gets the moment of the save
+function addSessionSourceToPersonNote() {
+	let noteElement = document.getElementById(`personNote`)
+
+	if(sessionSourceText == ``){
+		return
+	}
+
+	let noteText = noteElement.value.replace(/\s+$/, ``)
+
+	noteElement.value = noteText == `` ? sessionSourceText : `${noteText}\n${sessionSourceText}`
+	noteElement.dispatchEvent(new Event(`input`, {
+		bubbles : true
+	}))
+
+	updatePersonNoteSessionButton()
+}
+
+document.getElementById(`personNote`).addEventListener(`input`, () => updatePersonNoteSessionButton())
 
 function closePersonDetails() {
 	document.getElementById(`personDetailsDialog`).close()
@@ -3439,17 +3492,13 @@ function savePersonDetails(event) {
 		return
 	}
 
-	let previousNoteText = person.note ?? ``
+	// Each line of the note keeps the moment it was first saved with, only new lines get the moment of this save, a line that was removed takes its moment with it
+	let previousEntries = reconcileSourceEntries(person.note ?? ``, person.noteSourceEntries, person.noteSourceAddedAt, true)
 	let newNoteText = document.getElementById(`personNote`).value
-	let noteSourceAddedAt = getSourceAddedAt(previousNoteText, newNoteText, person.noteSourceAddedAt)
 
 	person.note = newNoteText
 
-	if(noteSourceAddedAt){
-		person.noteSourceAddedAt = noteSourceAddedAt
-	} else {
-		delete person.noteSourceAddedAt
-	}
+	writeSourceEntries(person, stampSourceEntries(previousEntries, newNoteText, new Map(), true), `noteSourceEntries`)
 
 	sanitizePersonExtras(person)
 	saveData()
