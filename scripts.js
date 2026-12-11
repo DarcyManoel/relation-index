@@ -3498,34 +3498,8 @@ function countSourceWords(text) {
 	return wordCounts
 }
 
-// A source is new when the text now has a word, a web address or a mention more often than the text before it did, taking something away or putting what was there in another order is not adding
-function hasAddedSourceContent(previousText, newText) {
-	let previousCounts = countSourceWords(previousText)
-
-	for(let [word, count] of countSourceWords(newText)){
-		if(count > (previousCounts.get(word) ?? 0)){
-			return true
-		}
-	}
-
-	return false
-}
-
 function isValidSourceAddedAt(value) {
 	return typeof value == `string` && value != `` && !Number.isNaN(Date.parse(value))
-}
-
-// The moment a source was added is the moment of the save that added it, a source that was only kept, or only made shorter, keeps the moment that it had, a source that never had one never gets one made up, and a record with no source left has none
-function getSourceAddedAt(previousText, newText, previousAddedAt) {
-	if(`${newText ?? ``}`.trim() == ``){
-		return null
-	}
-
-	if(hasAddedSourceContent(previousText, newText)){
-		return new Date().toISOString()
-	}
-
-	return isValidSourceAddedAt(previousAddedAt) ? previousAddedAt : null
 }
 
 // Written in the time of the person looking at it, 6 Dec 2026, 4:34 PM
@@ -3549,16 +3523,200 @@ function buildSourceAddedAtHtml(isoText) {
 	return addedAtText == `` ? `` : `<span class="sourceAddedAt">Added ${escapeHtml(addedAtText)}</span>`
 }
 
-function buildNoteHtml(noteText) {
+// Every source entry of an item keeps its own moment, the text of the item stays in note exactly as before so everything that reads note keeps working, and beside it sourceEntries holds { text, addedAt } only for the entries that have a moment, an entry with no moment is simply not listed there, so an old source never gets a made up date, the general note of a person does the same in noteSourceEntries, where an entry is one line of the note instead of one source block
+function splitSourceEntryTexts(noteText, isLines = false) {
+	let text = `${noteText ?? ``}`
+
+	if(isLines){
+		return text.split(/\r?\n/).map((line) => line.trim()).filter((line) => line != ``)
+	}
+
+	return removeRepeatedSources(text.split(/\r?\n---\r?\n/)).map((sourceText) => sourceText.trim())
+}
+
+// The entries of an item as they are now, each text of the note gets the moment that a stored entry with the same text has, a stored entry is used once, an item saved by the previous version has one moment for the whole item, it goes on the entry that was the newest then, the first source block, or the last line of a general note, since a note is written downwards, and when nothing was stored the entries have no moment
+function reconcileSourceEntries(noteText, storedEntries, legacyAddedAt, isLines = false) {
+	let texts = splitSourceEntryTexts(noteText, isLines)
+	let unusedEntries = Array.isArray(storedEntries) ? storedEntries.filter((entry) => typeof entry?.text == `string` && isValidSourceAddedAt(entry.addedAt)) : null
+	let entries = texts.map((text) => {
+		let matchIndex = unusedEntries === null ? -1 : unusedEntries.findIndex((entry) => normalizeSourceKey(entry.text) == normalizeSourceKey(text))
+
+		if(matchIndex == -1){
+			return {
+				text : text
+			}
+		}
+
+		let addedAt = unusedEntries[matchIndex].addedAt
+
+		unusedEntries.splice(matchIndex, 1)
+
+		return {
+			text : text,
+			addedAt : addedAt
+		}
+	})
+
+	if(unusedEntries === null && isValidSourceAddedAt(legacyAddedAt) && entries.length > 0){
+		entries[isLines ? entries.length - 1 : 0].addedAt = legacyAddedAt
+	}
+
+	return entries
+}
+
+// The property to spread onto a cleaned record, only the entries with a moment, nothing when none has one
+function buildSourceEntriesField(noteText, storedEntries, legacyAddedAt, isLines = false, fieldName = `sourceEntries`) {
+	let stampedEntries = reconcileSourceEntries(noteText, storedEntries, legacyAddedAt, isLines).filter((entry) => entry.addedAt)
+
+	return stampedEntries.length == 0 ? {} : {
+		[fieldName] : stampedEntries
+	}
+}
+
+// Writes the entries onto a record and takes away the single moment of the previous version
+function writeSourceEntries(record, entries, fieldName = `sourceEntries`) {
+	let stampedEntries = entries.filter((entry) => isValidSourceAddedAt(entry.addedAt))
+
+	delete record[fieldName == `sourceEntries` ? `sourceAddedAt` : `noteSourceAddedAt`]
+
+	if(stampedEntries.length == 0){
+		delete record[fieldName]
+	} else {
+		record[fieldName] = stampedEntries
+	}
+}
+
+// How much two texts are the same text, the share of the words of the longer one that the shorter one also has, used to see that a line of a general note was edited in place
+function getSourceSimilarity(firstText, secondText) {
+	let firstCounts = countSourceWords(firstText)
+	let secondCounts = countSourceWords(secondText)
+	let sharedCount = 0
+	let firstTotal = 0
+	let secondTotal = 0
+
+	for(let [word, count] of firstCounts){
+		firstTotal += count
+		sharedCount += Math.min(count, secondCounts.get(word) ?? 0)
+	}
+
+	for(let count of secondCounts.values()){
+		secondTotal += count
+	}
+
+	return Math.max(firstTotal, secondTotal) == 0 ? 0 : sharedCount / Math.max(firstTotal, secondTotal)
+}
+
+// The entries to save, an entry that was already there keeps its moment, or keeps having none, an entry that was edited in its row keeps the moment of the row it came from (renames maps the new text to the text it had), a line of a general note that was changed in place keeps its moment when most of its words are still there, and only what is really new gets the moment of this save, an entry that was taken away takes its moment with it
+function stampSourceEntries(previousEntries, noteText, renames = new Map(), isLines = false) {
+	let nowText = new Date().toISOString()
+	let unusedPrevious = [...(previousEntries ?? [])]
+	let results = splitSourceEntryTexts(noteText, isLines).map((text) => ({
+		text : text,
+		previous : null
+	}))
+
+	let takePrevious = (result, index) => {
+		result.previous = unusedPrevious[index]
+
+		unusedPrevious.splice(index, 1)
+	}
+
+	for(let result of results){
+		let index = unusedPrevious.findIndex((entry) => normalizeSourceKey(entry.text) == normalizeSourceKey(result.text))
+
+		if(index != -1){
+			takePrevious(result, index)
+		}
+	}
+
+	for(let result of results.filter((candidate) => candidate.previous === null)){
+		let oldKey = renames.get(normalizeSourceKey(result.text))
+		let index = oldKey === undefined ? -1 : unusedPrevious.findIndex((entry) => normalizeSourceKey(entry.text) == oldKey)
+
+		if(index != -1){
+			takePrevious(result, index)
+		}
+	}
+
+	if(isLines){
+		for(let result of results.filter((candidate) => candidate.previous === null)){
+			let bestIndex = -1
+			let bestScore = .5
+
+			unusedPrevious.forEach((entry, index) => {
+				let score = getSourceSimilarity(entry.text, result.text)
+
+				if(score >= bestScore){
+					bestIndex = index
+					bestScore = score
+				}
+			})
+
+			if(bestIndex != -1){
+				takePrevious(result, bestIndex)
+			}
+		}
+	}
+
+	return results.map((result) => {
+		if(result.previous === null){
+			return {
+				text : result.text,
+				addedAt : nowText
+			}
+		}
+
+		return isValidSourceAddedAt(result.previous.addedAt) ? {
+			text : result.text,
+			addedAt : result.previous.addedAt
+		} : {
+			text : result.text
+		}
+	})
+}
+
+// The moment of one entry, looked up by its text among the entries with a moment
+function findSourceEntryAddedAt(entries, text) {
+	return (entries ?? []).find((entry) => normalizeSourceKey(entry.text) == normalizeSourceKey(text))?.addedAt ?? null
+}
+
+// The dialogs of names, dates and genders work on copies of the variants, each copy remembers the entries it had when the dialog opened in baselineEntries, so saving can tell what is new, the copies are rebuilt from the boxes on every keystroke, so the rebuilt copy takes these along
+function prepareDraftSourceBaselines(variants) {
+	for(let variant of variants){
+		variant.baselineEntries = reconcileSourceEntries(variant.note ?? ``, variant.sourceEntries, variant.sourceAddedAt)
+	}
+
+	return variants
+}
+
+function getDraftSourceCarry(variant) {
+	return Array.isArray(variant?.baselineEntries) ? {
+		baselineEntries : variant.baselineEntries
+	} : {}
+}
+
+// On save every kept variant gets its entries stamped against what it had when the dialog opened, an entry that was there keeps its moment, an entry edited in its row keeps the moment of the row, only a new entry gets the moment of this save, and the copy of the start is taken off
+function finishDraftSourceStamps(variants, primaryElement) {
+	let renames = getSourceRenames(primaryElement)
+
+	for(let variant of variants){
+		writeSourceEntries(variant, stampSourceEntries(variant.baselineEntries ?? [], variant.note ?? ``, renames))
+
+		delete variant.baselineEntries
+	}
+}
+
+// The sources of an item, each entry followed straight under it by its own grey moment when it has one, with no entries given it is drawn exactly as before
+function buildNoteHtml(noteText, entries = null) {
 	let sourceTexts = noteText.split(/\r?\n---\r?\n/)
 
 	if(sourceTexts.length == 1){
-		return buildSingleNoteHtml(noteText)
+		return `${buildSingleNoteHtml(noteText)}${buildSourceAddedAtHtml(findSourceEntryAddedAt(entries, noteText))}`
 	}
 
 	return sourceTexts
 		.filter((sourceText) => sourceText.trim() != ``)
-		.map((sourceText) => `<span class="sourceItem">${buildSingleNoteHtml(sourceText)}</span>`)
+		.map((sourceText) => `<span class="sourceItem">${buildSingleNoteHtml(sourceText)}${buildSourceAddedAtHtml(findSourceEntryAddedAt(entries, sourceText))}</span>`)
 		.join(``)
 }
 
@@ -3949,11 +4107,16 @@ function buildSourceEntryHtml(sourceText, index, addedAtHtml = ``) {
 	return `<div class="sourceEntry" data-index="${index}"><div class="body">${bodyHtml}${addedAtHtml}</div><button type="button" class="edit" title="Edit this source">Edit</button></div>`
 }
 
-function renderSourceEntries(list) {
-	let addedAtHtml = list.sources.length > 0 ? buildSourceAddedAtHtml(list.addedAt) : ``
+// The moment of a row, found by its text, a row that was edited in this dialog is found by the text it had before, a row that was entered in this dialog has none until it is saved
+function getSourceRowAddedAt(list, sourceText) {
+	let key = normalizeSourceKey(sourceText)
 
-	// The moment is of the newest source, which is the first row because a source that is added goes in at the top
-	list.entriesElement.innerHTML = list.sources.map((sourceText, index) => buildSourceEntryHtml(sourceText, index, index == 0 ? addedAtHtml : ``)).join(``)
+	return list.stamps.get(key) ?? list.stamps.get(list.renames.get(key)) ?? null
+}
+
+function renderSourceEntries(list) {
+	// Every row has its own moment straight under it, rows with none show nothing
+	list.entriesElement.innerHTML = list.sources.map((sourceText, index) => buildSourceEntryHtml(sourceText, index, buildSourceAddedAtHtml(getSourceRowAddedAt(list, sourceText)))).join(``)
 	list.entriesElement.classList.toggle(`locked`, list.primaryElement.disabled)
 
 	updateSessionSourceButton(list)
@@ -3975,6 +4138,8 @@ function refreshSessionSourceButtons() {
 	for(let list of sourceLists){
 		updateSessionSourceButton(list)
 	}
+
+	updatePersonNoteSessionButton()
 }
 
 // The session source becomes the newest source of the field, a source that is already there is not added again, anything typed in the box goes in first
@@ -4057,6 +4222,14 @@ function startSourceEntryEdit(list, index) {
 		let editedText = getSourceSegment(editor).trim()
 
 		if(isKept){
+			let oldKey = normalizeSourceKey(list.sources[index])
+			let newKey = normalizeSourceKey(editedText)
+
+			// The edited row is still the same source, so it keeps the moment of the text it had when the dialog opened, saving reads this to keep it
+			if(editedText != `` && newKey != oldKey){
+				list.renames.set(newKey, list.renames.get(oldKey) ?? oldKey)
+			}
+
 			list.sources = removeRepeatedSources(list.sources.flatMap((source, sourceIndex) => sourceIndex == index ? [editedText] : [source]))
 		}
 
@@ -4088,8 +4261,8 @@ function startSourceEntryEdit(list, index) {
 function setSourceList(list, storedText) {
 	list.sources = removeRepeatedSources(storedText.split(/\r?\n---\r?\n/))
 
-	// A new text has no moment until the dialog says which one it has, so one record's moment is never shown under another record's sources
-	list.addedAt = null
+	// A new text has no moments until the dialog says which ones it has, so one record's moments are never shown under another record's sources
+	list.stamps = new Map()
 
 	textareaValueDescriptor.set.call(list.primaryElement, ``)
 
@@ -4098,17 +4271,28 @@ function setSourceList(list, storedText) {
 	renderSourceEntries(list)
 }
 
-// The dialog tells the field when the source that it just filled in was added, it is shown in grey under the newest source, nothing is shown for a record that has none
-function setSourceListAddedAt(primaryElement, addedAtText) {
-	let list = sourceLists.find((candidateList) => candidateList.primaryElement === primaryElement)
+function findSourceList(primaryElement) {
+	return sourceLists.find((candidateList) => candidateList.primaryElement === primaryElement) ?? null
+}
+
+// The dialog tells the field the moments of the sources it just filled in, each is shown in grey under its own row, a row with none shows nothing
+function setSourceListEntries(primaryElement, entries) {
+	let list = findSourceList(primaryElement)
 
 	if(!list){
 		return
 	}
 
-	list.addedAt = isValidSourceAddedAt(addedAtText) ? addedAtText : null
+	list.stamps = new Map((entries ?? [])
+		.filter((entry) => isValidSourceAddedAt(entry.addedAt))
+		.map((entry) => [normalizeSourceKey(entry.text), entry.addedAt]))
 
 	renderSourceEntries(list)
+}
+
+// The rows edited while the dialog is open, from the new text to the text the row had at the start, so saving can keep the moment of an edited row
+function getSourceRenames(primaryElement) {
+	return findSourceList(primaryElement)?.renames ?? new Map()
 }
 
 function attachSourceList(primaryElement) {
@@ -4135,8 +4319,9 @@ function attachSourceList(primaryElement) {
 	let list = {
 		primaryElement : primaryElement,
 		editors : [sourceEditors.get(primaryElement)],
-		addedAt : null,
 		entriesElement : entriesElement,
+		renames : new Map(),
+		stamps : new Map(),
 		sessionSourceButton : sessionSourceButton,
 		sources : []
 	}
@@ -4144,6 +4329,11 @@ function attachSourceList(primaryElement) {
 	sourceLists.push(list)
 
 	sessionSourceButton.addEventListener(`click`, () => addSessionSource(list))
+
+	// What was edited is only remembered while the dialog is open
+	primaryElement.closest(`dialog`)?.addEventListener(`close`, () => {
+		list.renames = new Map()
+	})
 
 	// The text that is typed in the box counts as the newest source even before it is entered, so saving never loses it
 	Object.defineProperty(primaryElement, `value`, {
