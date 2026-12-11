@@ -1556,7 +1556,7 @@ function getLinkLabel(url) {
 
 // The second line of an entry holds the source and nothing else, a mention is a link to the person and a web address is a link to the site, all of it escaped like the note of a person
 function buildVariantExtraHtml(variant) {
-	return variant.note ? `<span class="extra">${buildNoteHtml(variant.note)}</span>` : ``
+	return variant.note ? `<span class="extra">${buildNoteHtml(variant.note, variant.sourceEntries)}</span>` : ``
 }
 
 // The links of a source are a list of texts that are not empty, a source saved by an older version has a single link, which becomes a list of one, and anything else is dropped
@@ -1918,6 +1918,8 @@ function fillDateForm(date) {
 	document.getElementById(`dateYear`).value = date?.year ?? ``
 	document.getElementById(`dateNote`).value = date?.note ?? ``
 
+	setSourceListEntries(document.getElementById(`dateNote`), date?.baselineEntries ?? [])
+
 	renderDynamicLinks(`dateLinks`, date?.links ?? [], () => updateDateDialog())
 	clearDateIssue()
 }
@@ -1932,6 +1934,7 @@ function syncDraftFromForm() {
 	}
 
 	dateDraft.variants[dateDraft.selectedIndex] = {
+		...getDraftSourceCarry(dateDraft.variants[dateDraft.selectedIndex]),
 		year : form.year == `` ? null : Number(form.year),
 		month : form.month == `` ? null : Number(form.month),
 		day : form.day == `` ? null : Number(form.day),
@@ -1974,7 +1977,7 @@ function syncDeceasedCheckbox() {
 
 // A copy of one list for the dialog to work on, with one blank entry when nothing was entered yet, and the selection on the starred entry
 function getDateDraft(field) {
-	let variants = (field?.variants ?? []).map((date) => ({ ...date, links : [...(date.links ?? [])] }))
+	let variants = prepareDraftSourceBaselines((field?.variants ?? []).map((date) => ({ ...date, links : [...(date.links ?? [])] })))
 	let preferredVariantIndex = field?.preferredVariantIndex ?? 0
 
 	if(variants.length == 0){
@@ -2182,6 +2185,8 @@ function saveDate(event) {
 			.map((date, index) => index)
 			.filter((index) => !isDateEmpty(draft.variants[index]))
 
+		finishDraftSourceStamps(draft.variants, document.getElementById(`dateNote`))
+
 		if(keptIndexes.length == 0){
 			delete person[kind]
 		} else {
@@ -2333,7 +2338,7 @@ function migrateNames(person) {
 
 // A copy of the list for the dialog to work on, with one blank entry when there is nothing yet, and the selection on the starred entry
 function getNameDraft(field) {
-	let variants = (field?.variants ?? []).map((name) => ({ ...name, links : [...(name.links ?? [])] }))
+	let variants = prepareDraftSourceBaselines((field?.variants ?? []).map((name) => ({ ...name, links : [...(name.links ?? [])] })))
 	let preferredVariantIndex = field?.preferredVariantIndex ?? 0
 
 	if(variants.length == 0){
@@ -2374,6 +2379,8 @@ function fillNameForm(name) {
 	document.getElementById(`nameBirthName`).value = name?.birthName ?? ``
 	document.getElementById(`nameNote`).value = name?.note ?? ``
 
+	setSourceListEntries(document.getElementById(`nameNote`), name?.baselineEntries ?? [])
+
 	renderDynamicLinks(`nameLinks`, name?.links ?? [], () => updateNameDialog())
 	clearNameIssue()
 }
@@ -2383,6 +2390,7 @@ function syncNameDraftFromForm() {
 	let form = readNameForm()
 
 	nameDraft.variants[nameDraft.selectedIndex] = {
+		...getDraftSourceCarry(nameDraft.variants[nameDraft.selectedIndex]),
 		firstName : form.firstName == `` ? null : form.firstName,
 		lastName : form.lastName == `` ? null : form.lastName,
 		...(form.nickname == `` ? {} : { nickname : form.nickname }),
@@ -2524,6 +2532,8 @@ function saveName(event) {
 		return
 	}
 
+	finishDraftSourceStamps(nameDraft.variants, document.getElementById(`nameNote`))
+
 	let names = {
 		preferredVariantIndex : Math.max(keptIndexes.indexOf(nameDraft.preferredVariantIndex), 0),
 		variants : keptIndexes.map((index) => nameDraft.variants[index])
@@ -2626,6 +2636,8 @@ function fillGenderForm(gender) {
 	document.getElementById(`genderValue`).value = gender?.value ?? ``
 	document.getElementById(`genderNote`).value = gender?.note ?? ``
 
+	setSourceListEntries(document.getElementById(`genderNote`), gender?.baselineEntries ?? [])
+
 	renderDynamicLinks(`genderLinks`, gender?.links ?? [], () => updateGenderDialog())
 	renderGenderValueChoices()
 }
@@ -2635,6 +2647,7 @@ function syncGenderDraftFromForm() {
 	let form = readGenderForm()
 
 	genderDraft.variants[genderDraft.selectedIndex] = {
+		...getDraftSourceCarry(genderDraft.variants[genderDraft.selectedIndex]),
 		value : form.value == `` ? null : form.value,
 		links : form.links,
 		note : form.note == `` ? null : form.note
@@ -2657,7 +2670,7 @@ function renderGenderList() {
 
 // A copy of the list for the dialog to work on, with one blank entry when there is nothing yet, and the selection on the starred entry
 function getGenderDraft(field) {
-	let variants = (field?.variants ?? []).map((gender) => ({ ...gender, links : [...(gender.links ?? [])] }))
+	let variants = prepareDraftSourceBaselines((field?.variants ?? []).map((gender) => ({ ...gender, links : [...(gender.links ?? [])] })))
 	let preferredVariantIndex = field?.preferredVariantIndex ?? 0
 
 	if(variants.length == 0){
@@ -2771,6 +2784,8 @@ function saveGender(event) {
 		.map((gender, index) => index)
 		.filter((index) => !isGenderEmpty(genderDraft.variants[index]))
 
+	finishDraftSourceStamps(genderDraft.variants, document.getElementById(`genderNote`))
+
 	if(keptIndexes.length == 0){
 		delete person.gender
 	} else {
@@ -2808,7 +2823,8 @@ function sanitizeGender(person) {
 		cleanedVariants.push({
 			value : variant.value,
 			links : sanitizeLinks(variant),
-			note : typeof variant.note == `string` && variant.note != `` ? variant.note : null
+			note : typeof variant.note == `string` && variant.note != `` ? variant.note : null,
+			...(typeof variant.note == `string` && variant.note != `` ? buildSourceEntriesField(variant.note, variant.sourceEntries, variant.sourceAddedAt) : {})
 		})
 	}
 
@@ -6821,7 +6837,7 @@ function sanitizePhotos(person) {
 			year : year,
 			isProfile : rawPhoto.isProfile === true,
 			...(note == `` ? {} : { note : note }),
-			...(note != `` && isValidSourceAddedAt(rawPhoto.sourceAddedAt) ? { sourceAddedAt : rawPhoto.sourceAddedAt } : {}),
+			...buildSourceEntriesField(note, rawPhoto.sourceEntries, rawPhoto.sourceAddedAt),
 			crop : {
 				x : clamp(crop.x, 0, 1, .5),
 				y : clamp(crop.y, 0, 1, .5),
@@ -7001,12 +7017,12 @@ async function renderPhotoViewer() {
 
 	document.getElementById(`photoSource`).hidden = !photo || (!isEditing && !hasNote)
 	document.getElementById(`photoSource`).classList.toggle(`reading`, !isEditing)
-	document.getElementById(`photoSourceView`).innerHTML = hasNote ? `${buildNoteHtml(photo.note)}${buildSourceAddedAtHtml(photo.sourceAddedAt)}` : ``
+	document.getElementById(`photoSourceView`).innerHTML = hasNote ? `${buildNoteHtml(photo.note, photo.sourceEntries)}` : ``
 
 	if(photo && isEditing){
 		document.getElementById(`photoNote`).value = photo.note ?? ``
 
-		setSourceListAddedAt(document.getElementById(`photoNote`), photo.sourceAddedAt)
+		setSourceListEntries(document.getElementById(`photoNote`), reconcileSourceEntries(photo.note ?? ``, photo.sourceEntries, photo.sourceAddedAt))
 	}
 
 	for(let [elementId, value] of [[`photoDay`, photo?.day], [`photoMonth`, photo?.month], [`photoYear`, photo?.year]]){
@@ -7348,18 +7364,15 @@ function savePhotoNote() {
 		return
 	}
 
-	let addedAt = getSourceAddedAt(previousNote, noteText, photo.sourceAddedAt)
+	let previousEntries = reconcileSourceEntries(previousNote, photo.sourceEntries, photo.sourceAddedAt)
 
 	if(noteText == ``){
 		delete photo.note
-		delete photo.sourceAddedAt
 	} else {
 		photo.note = noteText
-
-		if(addedAt){
-			photo.sourceAddedAt = addedAt
-		}
 	}
+
+	writeSourceEntries(photo, stampSourceEntries(previousEntries, noteText, getSourceRenames(document.getElementById(`photoNote`))))
 
 	saveData()
 }

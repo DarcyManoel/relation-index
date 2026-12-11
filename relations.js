@@ -478,7 +478,7 @@ function sanitizeRelationVariant(role, variant) {
 		subtype : subtype,
 		links : sanitizeLinks(variant),
 		note : typeof variant.note == `string` && variant.note != `` ? variant.note : null,
-		...(variant.isAutoInferred !== true && typeof variant.note == `string` && variant.note != `` && isValidSourceAddedAt(variant.sourceAddedAt) ? { sourceAddedAt : variant.sourceAddedAt } : {}),
+		...(variant.isAutoInferred !== true && typeof variant.note == `string` && variant.note != `` ? buildSourceEntriesField(variant.note, variant.sourceEntries, variant.sourceAddedAt) : {}),
 		isAutoInferred : variant.isAutoInferred === true,
 		inferenceId : typeof variant.inferenceId == `string` ? variant.inferenceId : blankVariant.inferenceId,
 		derivedFrom : Array.isArray(variant.derivedFrom) ? variant.derivedFrom.filter((key) => typeof key == `string`) : blankVariant.derivedFrom,
@@ -1891,7 +1891,7 @@ function openRelationsDialog(initialRole = `parents`) {
 		// What each source said when the dialog opened, kept on the copy only so that saving can tell whether a source was added, a source the page worked out has no source of the user so it starts from nothing
 		for(let entry of relationsDraft.entries[role]){
 			for(let variant of entry.variants){
-				variant.baselineNote = variant.isAutoInferred ? `` : variant.note ?? ``
+				variant.baselineEntries = variant.isAutoInferred ? [] : reconcileSourceEntries(variant.note ?? ``, variant.sourceEntries, variant.sourceAddedAt)
 			}
 		}
 	}
@@ -1944,7 +1944,7 @@ function fillRelationsForm() {
 
 	document.getElementById(`relationsNote`).value = variant?.note ?? ``
 
-	setSourceListAddedAt(document.getElementById(`relationsNote`), variant?.isAutoInferred ? null : variant?.sourceAddedAt)
+	setSourceListEntries(document.getElementById(`relationsNote`), !variant || variant.isAutoInferred ? [] : variant.baselineEntries ?? reconcileSourceEntries(variant.note ?? ``, variant.sourceEntries, variant.sourceAddedAt))
 
 	document.getElementById(`relationsCoParentSearch`).value = ``
 
@@ -3129,19 +3129,19 @@ function saveRelations(event) {
 		}
 	}
 
-	// The moment of a source is made when it is saved, from what it said when the dialog opened, and the copy that was only there for that is taken off
+	// The moments of the sources are made when they are saved, each entry against the entries the variant had when the dialog opened, an entry that was there keeps its moment, an entry edited in its row keeps the moment of the row, only a new entry gets the moment of this save, and the copy that was only there for that is taken off
+	let sourceRenames = getSourceRenames(document.getElementById(`relationsNote`))
+
 	for(let role of relationRoles){
 		for(let entry of relationsDraft.entries[role]){
 			for(let variant of entry.variants){
-				let sourceAddedAt = variant.isAutoInferred ? null : getSourceAddedAt(variant.baselineNote ?? ``, variant.note ?? ``, variant.sourceAddedAt)
-
-				if(sourceAddedAt){
-					variant.sourceAddedAt = sourceAddedAt
+				if(variant.isAutoInferred){
+					writeSourceEntries(variant, [])
 				} else {
-					delete variant.sourceAddedAt
+					writeSourceEntries(variant, stampSourceEntries(variant.baselineEntries ?? [], variant.note ?? ``, sourceRenames))
 				}
 
-				delete variant.baselineNote
+				delete variant.baselineEntries
 			}
 		}
 	}

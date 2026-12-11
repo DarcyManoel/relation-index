@@ -161,7 +161,7 @@ function sanitizePlace(place) {
 		...(fromYear == null ? {} : { fromYear : fromYear }),
 		...(toYear == null ? {} : { toYear : toYear }),
 		...(hasNote ? { note : place.note.trim() } : {}),
-		...(hasNote && isValidSourceAddedAt(place.sourceAddedAt) ? { sourceAddedAt : place.sourceAddedAt } : {}),
+		...(hasNote ? buildSourceEntriesField(place.note, place.sourceEntries, place.sourceAddedAt) : {}),
 		links : sanitizeLinks(place)
 	}
 }
@@ -264,7 +264,7 @@ function getEventPlaceKind(event) {
 	return placeKinds.includes(titleKey) && titleKey != `other` ? titleKey : `other`
 }
 
-// The events of a person that have a place, and the partner links that have a place, a marriage, written as the entries that the map, the audit, the search and the place connections read, { name, kind, title, fromYear, toYear, note, sourceAddedAt, links, eventId, event }, the places are no longer kept apart, a place is a part of a life event or of a marriage, so this is only a view and changing an entry changes nothing, the rename of a place writes to the event or the partner link that is in event
+// The events of a person that have a place, and the partner links that have a place, a marriage, written as the entries that the map, the audit, the search and the place connections read, { name, kind, title, fromYear, toYear, note, sourceEntries, links, eventId, event }, the places are no longer kept apart, a place is a part of a life event or of a marriage, so this is only a view and changing an entry changes nothing, the rename of a place writes to the event or the partner link that is in event
 function getPlaceEntries(person) {
 	let entries = (person?.customEvents ?? [])
 		.filter((event) => typeof event.place == `string` && event.place != ``)
@@ -275,7 +275,7 @@ function getPlaceEntries(person) {
 			...(event.date?.year == null ? {} : { fromYear : event.date.year }),
 			...(event.endDate?.year == null ? {} : { toYear : event.endDate.year }),
 			...(event.note ? { note : event.note } : {}),
-			sourceAddedAt : event.sourceAddedAt ?? null,
+			sourceEntries : event.sourceEntries ?? [],
 			links : event.links ?? [],
 			eventId : event.id,
 			event : event
@@ -294,7 +294,7 @@ function getPlaceEntries(person) {
 				...(variant.date?.year == null ? {} : { fromYear : variant.date.year }),
 				...(variant.endDate?.year == null ? {} : { toYear : variant.endDate.year }),
 				...(variant.note ? { note : variant.note } : {}),
-				sourceAddedAt : variant.sourceAddedAt ?? null,
+				sourceEntries : variant.sourceEntries ?? [],
 				links : variant.links ?? [],
 				eventId : null,
 				event : variant
@@ -422,7 +422,7 @@ function sanitizePlaces(person) {
 			...(endYear == null ? {} : { endDate : { year : endYear, month : null, day : null } }),
 			place : place.name,
 			...(place.note ? { note : place.note } : {}),
-			...(place.note && place.sourceAddedAt ? { sourceAddedAt : place.sourceAddedAt } : {}),
+			...(place.note ? buildSourceEntriesField(place.note, place.sourceEntries, place.sourceAddedAt) : {}),
 			links : place.links
 		})
 	}
@@ -990,7 +990,17 @@ function buildPlaceConnectionHtml(connection) {
 		})
 		.join(`, `)
 
-	return `<div class="row" onclick="openPlaceConnectionPerson(${connection.personId})"><span class="badge ${escapeHtml(genderValue)}"></span><span class="info"><span class="top"><span class="name">${escapeHtml(getNameLabel(connection.person))}${buildPersonCueHtml(connection.person)}</span></span><span class="issue">${escapeHtml(rolesText)}</span></span></div>`
+	return `<div class="row" onclick="openPlaceConnectionPerson(${connection.personId})"><span class="badge ${escapeHtml(genderValue)}"></span><span class="info"><span class="top"><span class="name">${escapeHtml(getNameLabel(connection.person))}${buildPersonCueHtml(connection.person)}</span></span><span class="issue">${escapeHtml(rolesText)}</span>${buildPlaceConnectionSourcesHtml(connection)}</span></div>`
+}
+
+// The sources of the events of a connection at this place, each entry with its own grey moment under it, a click inside them does not also open the person
+function buildPlaceConnectionSourcesHtml(connection) {
+	let sourcesHtml = connection.places
+		.filter((place) => place.note)
+		.map((place) => buildNoteHtml(place.note, place.sourceEntries))
+		.join(``)
+
+	return sourcesHtml == `` ? `` : `<span class="sources" onclick="event.stopPropagation()">${sourcesHtml}</span>`
 }
 
 function closePlaceConnections() {
