@@ -4640,12 +4640,22 @@ body #profile #headerAbout{
 			flex: none;
 			margin-left: auto;
 			padding-left: 0;
+			>.top>.aboutEdit{
+				opacity: 1;
+			}
 		}
 		>.top{
-			align-items: flex-start;
+			align-items: baseline;
 			display: flex;
 			gap: .5em;
 			justify-content: space-between;
+			>.label{
+				color: var(--textMuted);
+				font-size: .8em;
+				letter-spacing: .1em;
+				text-transform: uppercase;
+				user-select: none;
+			}
 			>.aboutEdit{
 				border-radius: .25em;
 				color: var(--textMuted);
@@ -4669,18 +4679,6 @@ body #profile #headerAbout{
 			line-height: 1.4;
 			overflow-wrap: anywhere;
 			white-space: pre-wrap;
-			&.collapsed{
-				-webkit-box-orient: vertical;
-				-webkit-line-clamp: 4;
-				display: -webkit-box;
-				line-clamp: 4;
-				overflow: hidden;
-			}
-			&:not(.collapsed){
-				max-height: 16em;
-				overflow-y: auto;
-				overscroll-behavior: contain;
-			}
 		}
 		>.note{
 			>a{
@@ -4698,16 +4696,6 @@ body #profile #headerAbout{
 				&:hover{
 					background: rgb(var(--controlRgb) / .55);
 				}
-			}
-		}
-		>.noteToggle{
-			color: var(--textMuted);
-			cursor: pointer;
-			font-size: .8em;
-			user-select: none;
-			width: fit-content;
-			&:hover{
-				color: var(--text);
 			}
 		}
 	}
@@ -4824,6 +4812,10 @@ body #profile #headerAbout{
 	width: 100%;
 	&:empty{
 		display: none;
+	}
+	&.blank{
+		margin-left: 0;
+		padding-left: 1.25em;
 	}
 }
 body:not(.editMode) #profile #headerAbout.blank{

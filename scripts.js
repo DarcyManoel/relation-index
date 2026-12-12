@@ -3605,24 +3605,12 @@ function renderPersonAbout() {
 	}
 
 	let hasContent = Boolean(person.note)
-	let noteHtml = person.note ? `<div class="note collapsed">${buildNoteHtml(person.note)}</div><span class="noteToggle" onclick="togglePersonNote(this)" hidden>Show more</span>` : ``
+	// The note is always shown whole, the island grows to fit it
+	let noteHtml = person.note ? `<div class="note">${buildNoteHtml(person.note)}</div>` : ``
 
 	aboutElement.classList.toggle(`blank`, !hasContent)
 
-	aboutElement.innerHTML = `<div class="top"><span class="aboutEdit" onclick="openPersonDetails()">${hasContent ? `edit` : `+ Note`}</span></div>${noteHtml}`
-
-	let noteElement = aboutElement.querySelector(`.note`)
-	let toggleElement = aboutElement.querySelector(`.noteToggle`)
-
-	if(noteElement && toggleElement){
-		toggleElement.hidden = noteElement.scrollHeight <= noteElement.clientHeight + 1
-	}
-}
-
-function togglePersonNote(toggleElement) {
-	let isCollapsed = toggleElement.previousElementSibling.classList.toggle(`collapsed`)
-
-	toggleElement.textContent = isCollapsed ? `Show more` : `Show less`
+	aboutElement.innerHTML = `<div class="top"><span class="label">Notes</span><span class="aboutEdit" onclick="openPersonDetails()">${hasContent ? `edit` : `+ Note`}</span></div>${noteHtml}`
 }
 
 // The search box is read by the main search only, the relations dialogs ask for matches with their own words and keep the old behaviour, a word matches when it is in the name or in the note
