@@ -925,7 +925,7 @@ function buildDirectoryReferenceHtml(entry) {
 }
 
 function buildDirectoryGroupHtml(group) {
-	return `<div class="group"><div class="heading">${escapeHtml(group.title)}</div><div class="people">${group.entries.map(buildDirectoryPersonHtml).join(``)}</div></div>`
+	return `<div class="group" data-group-key="${escapeHtml(group.groupKey)}"><div class="heading">${escapeHtml(group.title)}</div><div class="people">${group.entries.map(buildDirectoryPersonHtml).join(``)}</div></div>`
 }
 
 // The header with the number of people is always there, an empty database gets a message that says how to add the first person

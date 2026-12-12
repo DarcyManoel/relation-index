@@ -5109,6 +5109,11 @@ directoryElementForConstellation.addEventListener(`mouseover`, (event) => {
 		hoveredDirectoryRowElement = rowElement
 
 		syncDirectoryHighlight()
+	} else if(hoveredDirectoryRowElement && event.target.closest?.(`.alphabetRail`)){
+		// The rail of letters is not a row, so pointing at it lets go of the row that was highlighted
+		hoveredDirectoryRowElement = null
+
+		syncDirectoryHighlight()
 	}
 })
 
@@ -5958,6 +5963,163 @@ let treeResizeObserver = new ResizeObserver(() => {
 
 treeResizeObserver.observe(document.getElementById(`treeCanvas`))
 treeResizeObserver.observe(document.getElementById(`treeViewport`))
+
+// The rail of letters A to Z in the list of the directory, a letter is available when a family name group of the list that is shown starts with it, with the accents taken off, a group with no family name, or one that starts with something that is not a letter, is under #, which is only there when one is shown, the rail is drawn again with the list, so a tree that is chosen decides which letters are there, it sticks to the right edge of the list while the list scrolls, and the rows leave room for it
+let alphabetRailSpecialLetters = new Map([
+	[`\u00c6`, `A`],
+	[`\u00d8`, `O`],
+	[`\u0152`, `O`],
+	[`\u00d0`, `D`],
+	[`\u0110`, `D`],
+	[`\u0141`, `L`],
+	[`\u00de`, `T`]
+])
+let alphabetRailObserver = null
+let alphabetRailLockedLetter = null
+let alphabetRailLockTimer = null
+
+function getAlphabetRailLetter(groupElement) {
+	let headingText = groupElement.querySelector(`.heading`)?.textContent.trim() ?? ``
+	let firstCharacter = headingText.charAt(0).toUpperCase()
+	let letter = (alphabetRailSpecialLetters.get(firstCharacter) ?? firstCharacter).normalize(`NFD`).replace(/[\u0300-\u036f]/g, ``).toUpperCase()
+
+	return groupElement.dataset.groupKey == `` || !/^[A-Z]$/.test(letter) ? `#` : letter
+}
+
+// The first group of every letter, in the order of the list
+function findAlphabetRailTargets(groupsElement) {
+	let targets = new Map()
+
+	for(let groupElement of groupsElement.querySelectorAll(`:scope > .group`)){
+		let letter = getAlphabetRailLetter(groupElement)
+
+		if(!targets.has(letter)){
+			targets.set(letter, groupElement)
+		}
+	}
+
+	return targets
+}
+
+// The rail is as high as the list, so it fills the edge of it and every letter has the same share
+function updateAlphabetRailHeight() {
+	let groupsElement = document.querySelector(`#directory > .groups`)
+	let railElement = groupsElement?.querySelector(`:scope > .alphabetRail`)
+
+	if(railElement){
+		railElement.style.setProperty(`--railHeight`, `${groupsElement.clientHeight}px`)
+	}
+}
+
+function setAlphabetRailActiveLetter(railElement, letter) {
+	for(let letterElement of railElement.querySelectorAll(`.letter`)){
+		letterElement.classList.toggle(`active`, letterElement.dataset.letter == letter)
+	}
+}
+
+// The letter of the group at the top of the list, the first group that still has some of it in view
+function syncAlphabetRail(groupsElement, railElement) {
+	let topEdge = groupsElement.getBoundingClientRect().top + 2
+	let topGroupElement = [...groupsElement.querySelectorAll(`:scope > .group`)].find((groupElement) => groupElement.getBoundingClientRect().bottom > topEdge)
+
+	setAlphabetRailActiveLetter(railElement, topGroupElement ? getAlphabetRailLetter(topGroupElement) : null)
+}
+
+function renderAlphabetRail() {
+	let groupsElement = document.querySelector(`#directory > .groups`)
+
+	alphabetRailObserver?.disconnect()
+	alphabetRailObserver = null
+	alphabetRailLockedLetter = null
+
+	clearTimeout(alphabetRailLockTimer)
+
+	if(!groupsElement){
+		return
+	}
+
+	let targets = findAlphabetRailTargets(groupsElement)
+
+	if(targets.size == 0){
+		return
+	}
+
+	let letters = [...`ABCDEFGHIJKLMNOPQRSTUVWXYZ`, ...(targets.has(`#`) ? [`#`] : [])]
+
+	groupsElement.classList.add(`hasRail`)
+	groupsElement.insertAdjacentHTML(`afterbegin`, `<div class="alphabetRail" role="navigation" aria-label="Jump to a family name">${letters.map((letter) => `<button type="button" class="letter" data-letter="${letter}" tabindex="${targets.has(letter) ? 0 : -1}"${targets.has(letter) ? `` : ` disabled`}>${letter}</button>`).join(``)}</div>`)
+
+	let railElement = groupsElement.querySelector(`:scope > .alphabetRail`)
+
+	// A click scrolls the list itself, nothing else on the page, to the group, a scroll that the click started is not followed by the highlight until it has come to rest, because the highlight would jump through every letter on the way
+	railElement.addEventListener(`click`, (event) => {
+		let letterElement = event.target.closest?.(`.letter:not(:disabled)`)
+		let groupElement = letterElement ? targets.get(letterElement.dataset.letter) : null
+
+		event.preventDefault()
+		event.stopPropagation()
+
+		if(!groupElement){
+			return
+		}
+
+		alphabetRailLockedLetter = letterElement.dataset.letter
+
+		setAlphabetRailActiveLetter(railElement, alphabetRailLockedLetter)
+		armAlphabetRailLock(groupsElement, railElement)
+
+		groupsElement.scrollTo({
+			behavior : `smooth`,
+			top : Math.max(0, groupElement.getBoundingClientRect().top - groupsElement.getBoundingClientRect().top + groupsElement.scrollTop - 8)
+		})
+	})
+
+	groupsElement.addEventListener(`scroll`, () => {
+		if(alphabetRailLockedLetter !== null){
+			armAlphabetRailLock(groupsElement, railElement)
+
+			return
+		}
+
+		syncAlphabetRail(groupsElement, railElement)
+	}, {
+		passive : true
+	})
+
+	alphabetRailObserver = new ResizeObserver(() => updateAlphabetRailHeight())
+	alphabetRailObserver.observe(groupsElement)
+
+	updateAlphabetRailHeight()
+	syncAlphabetRail(groupsElement, railElement)
+}
+
+// The scroll that a click started is over when the list has not scrolled for a moment, then the highlight follows the list again
+function armAlphabetRailLock(groupsElement, railElement) {
+	clearTimeout(alphabetRailLockTimer)
+
+	alphabetRailLockTimer = setTimeout(() => {
+		alphabetRailLockedLetter = null
+
+		syncAlphabetRail(groupsElement, railElement)
+	}, 160)
+}
+
+let originalRenderDirectoryForAlphabetRail = renderDirectory
+
+renderDirectory = () => {
+	originalRenderDirectoryForAlphabetRail()
+	renderAlphabetRail()
+}
+
+let originalSetDirectoryVisibleForAlphabetRail = setDirectoryVisible
+
+setDirectoryVisible = (isVisible) => {
+	originalSetDirectoryVisibleForAlphabetRail(isVisible)
+
+	if(isVisible){
+		updateAlphabetRailHeight()
+	}
+}
 
 // Every file has been read now, so the extensions that wrap functions of other files are put on, and then the app starts
 installNameCueWrappers()

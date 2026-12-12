@@ -2774,8 +2774,62 @@ body #directory:not([hidden]){
 		min-height: 0;
 		overflow-y: auto;
 		overscroll-behavior: contain;
+		&.hasRail{
+			padding-right: 2.4em;
+		}
 		>.group>.people>.person{
 			scroll-margin-top: .5em;
+		}
+		>.alphabetRail{
+			align-items: stretch;
+			background: rgb(var(--controlRgb) / .12);
+			border-radius: .9em;
+			box-sizing: border-box;
+			display: flex;
+			flex-direction: column;
+			height: var(--railHeight, 0px);
+			margin-bottom: calc(var(--railHeight, 0px) * -1);
+			margin-left: auto;
+			margin-right: -2.2em;
+			padding: .3em 0;
+			position: sticky;
+			top: 0;
+			width: 1.7em;
+			z-index: 2;
+			>.letter{
+				background: none;
+				border: none;
+				border-radius: .5em;
+				color: var(--text);
+				cursor: pointer;
+				flex: 1 1 0;
+				font: inherit;
+				font-size: .7em;
+				line-height: 1;
+				margin: 0 .2em;
+				min-height: 0;
+				padding: 0;
+				text-orientation: upright;
+				writing-mode: vertical-rl;
+				&:hover:not(:disabled){
+					background: rgb(var(--controlRgb) / .3);
+				}
+				&:focus-visible{
+					outline: .1em solid var(--textMuted);
+				}
+				&:disabled{
+					color: var(--textMuted);
+					cursor: default;
+					opacity: .4;
+				}
+				&.active{
+					background: rgb(var(--controlRgb) / .5);
+					font-weight: bold;
+				}
+			}
+		}
+		>.alphabetRail+.group>.heading{
+			margin-top: 0;
 		}
 	}
 }
