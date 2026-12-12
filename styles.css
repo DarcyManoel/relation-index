@@ -622,18 +622,19 @@ body{
 		}
 		#name{
 			font-size: 2em;
+			max-width: 100%;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
 			width: fit-content;
 			&.kbdFocus{
 				background: rgb(var(--controlRgb) / .3);
 				border-radius: .25em;
 			}
-			>.rename,
-			>.delete{
+			>.rename{
 				border-radius: .25em;
 				cursor: pointer;
 				padding: 0 .25em;
-			}
-			>.rename{
 				&:hover{
 					background: rgb(var(--controlRgb) / .3);
 				}
@@ -644,22 +645,6 @@ body{
 					color: var(--textMuted);
 					font-size: .6em;
 					font-style: italic;
-				}
-			}
-			>.delete{
-				color: var(--textMuted);
-				opacity: 0;
-				@media (hover: none){
-					opacity: 1;
-				}
-				&:hover{
-					color: var(--redBright);
-				}
-			}
-			&.kbdFocus,
-			&:hover{
-				>.delete{
-					opacity: 1;
 				}
 			}
 		}
@@ -3896,7 +3881,6 @@ body #profile #header{
 
 /* Read-only: every way into an editor is hidden or inert, reading and following links stays as it was */
 body:not(.editMode){
-	#profile #header #name>.delete,
 	#profile #headerAbout .aboutEdit,
 	#relations .heading>.action,
 	#lifeEvents .header>.heading>.action,

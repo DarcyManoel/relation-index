@@ -350,7 +350,7 @@ function viewPerson(id = activeHistory.at(-1)) {
 	saveData()
 	updateRecentMenu()
 
-	document.getElementById(`name`).innerHTML = `<span class="rename" onclick="editName()">${buildNameHtml(getPreferredName(person))}</span> <sup class="delete" onclick="deletePerson()">delete</sup>`
+	document.getElementById(`name`).innerHTML = `<span class="rename" title="${escapeHtml(getNameLabel(person))}" onclick="editName()">${buildNameHtml(getPreferredName(person))}</span>`
 
 	document.querySelector(`#header > .silhouette`).className = `silhouette ${getPreferredGender(person)?.value ?? `unknown`}`
 	document.getElementById(`gender`).innerHTML = buildGenderHtml(person)
