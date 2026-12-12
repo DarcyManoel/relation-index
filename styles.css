@@ -2643,15 +2643,20 @@ body #directory>.constellation{
 		}
 	}
 	>.path{
+		align-content: flex-start;
 		align-items: center;
 		background: rgb(var(--controlRgb) / .12);
 		border-radius: .75em;
+		box-sizing: border-box;
 		display: flex;
+		flex: none;
 		flex-wrap: wrap;
 		font-size: .85em;
 		gap: .2em .4em;
-		min-height: 1.5em;
+		height: 4.6em;
+		overflow-y: auto;
 		padding: .35em .75em;
+		scrollbar-width: thin;
 		>.idle,
 		>.note{
 			color: var(--textMuted);

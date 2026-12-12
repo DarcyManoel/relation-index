@@ -4407,7 +4407,7 @@ function buildConstellationPathHtml(displayedPath) {
 		.join(``)}${clearHtml}`
 }
 
-// The strip is written again only when what it says changed, so a step under the pointer is not replaced while the pointer is on it
+// The strip has a fixed height of three lines, whatever it says, so the list under it never moves when the path changes, a longer path scrolls inside the strip, and the strip is written again only when what it says changed, so a step under the pointer is not replaced while the pointer is on it
 function updateConstellationPathStrip(displayedPath) {
 	let stripElement = document.getElementById(`constellationPath`)
 
@@ -4419,6 +4419,7 @@ function updateConstellationPathStrip(displayedPath) {
 
 	if(stripHtml !== constellationPathStripHtml){
 		stripElement.innerHTML = stripHtml
+		stripElement.scrollTop = 0
 		constellationPathStripHtml = stripHtml
 	}
 }
