@@ -517,7 +517,9 @@ function getTimelineEvents(personId) {
 function buildTimelineEventHtml(event, index) {
 	let significanceKeyArgument = escapeHtml(JSON.stringify(event.significanceKey))
 	let markerHtml = event.isSignificant ? `<svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6L2.5 9.4l6.6-.8z"/></svg>` : `<span class="dot"></span>`
-	let contentAttributes = event.customEventId ? ` custom" tabindex="0" onclick="openLifeEventDialog(${escapeHtml(JSON.stringify(event.customEventId))})" onkeydown="handleLifeEventKey(event, ${escapeHtml(JSON.stringify(event.customEventId))})` : ``
+	let rowAction = getLifeEventRowAction(event)
+	let rowActionArguments = rowAction ? escapeHtml(JSON.stringify(rowAction).slice(1, -1)) : ``
+	let contentAttributes = rowAction ? ` custom\" tabindex=\"0\" onclick=\"activateLifeEventRow(event, ${rowActionArguments})\" onkeydown=\"if(event.key == &quot;Enter&quot;){ event.preventDefault(); activateLifeEventRow(event, ${rowActionArguments}) }` : event.customEventId ? ` custom\" tabindex=\"0\" onclick=\"openLifeEventDialog(${escapeHtml(JSON.stringify(event.customEventId))})\" onkeydown=\"handleLifeEventKey(event, ${escapeHtml(JSON.stringify(event.customEventId))})` : ``
 	let dataAttributes = [
 		`data-key="${escapeHtml(event.key)}"`,
 		`data-significance-key="${escapeHtml(event.significanceKey)}"`,
@@ -528,6 +530,46 @@ function buildTimelineEventHtml(event, index) {
 	].filter((attribute) => attribute != ``).join(` `)
 
 	return `<div class="event${event.isOwn ? ` own` : ``}${event.isSignificant ? `` : ` insignificant`}" data-index="${index}" ${dataAttributes} onmouseenter="highlightLifeEvent(${index}, true)" onmouseleave="highlightLifeEvent(${index}, false)"><div class="marker"><button type="button" class="toggle" title="${event.isSignificant ? `Mark as insignificant` : `Mark as significant`}" onclick="toggleLifeEventSignificance(event, ${significanceKeyArgument})">${markerHtml}</button><div class="line"></div></div><div class="content${contentAttributes}"><div class="when">${escapeHtml(event.whenText)}${event.customEventId ? `<span class="edit">edit</span>` : ``}</div><div class="description">${buildLifeEventDescriptionHtml(event)}</div></div></div>`
+}
+
+// What a click on a row does when the row is about something that is kept elsewhere on the page, the birth and the death of the person are their dates in the header, so they open the dialog of that date, and an event that comes from a relation, the birth of a child, the death of a parent, a marriage, opens the dialog of the relations on that role with that person selected, any other event opens its own dialog as always
+function getLifeEventRowAction(event) {
+	if(event.isOwn && (event.key == `birth` || event.key == `death`)){
+		return [`date`, event.key, event.customEventId ?? null]
+	}
+
+	if(event.relationRole){
+		return [`relation`, event.relationRole, event.relatedPersonId ?? null]
+	}
+
+	return null
+}
+
+// A click or Enter on such a row, only in Edit Mode, like every other way into an editor, a click with Shift held on the birth or the death opens the event that holds its place and its sources instead, which has no date of its own, because the date is the one of the header
+function activateLifeEventRow(event, type, argument, extra = null) {
+	if(!isEditMode){
+		return
+	}
+
+	if(type == `date`){
+		if(event.shiftKey && extra !== null){
+			openLifeEventDialog(extra)
+		} else {
+			editDate(argument)
+		}
+
+		return
+	}
+
+	openRelationsDialog(argument)
+
+	if(extra !== null){
+		let entryIndex = getRelationsDraftEntries().findIndex((entry) => entry.personId != null && Number(entry.personId) === Number(extra))
+
+		if(entryIndex != -1){
+			selectRelationsEntry(entryIndex)
+		}
+	}
 }
 
 // The description of an event row, the title, and when the event has a place, the place as a link that opens the connections of that place, the click on the link must not also open the dialog of the event
