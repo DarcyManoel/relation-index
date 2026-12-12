@@ -63,6 +63,7 @@
 			<!-- the header island on the left holds the silhouette, the details and the relations, the note and the contacts have an island of their own under it, and the right column holds the family timeline, the life events, which include the places, and the sources, Edit Mode is switched in the toolbar -->
 			<div id="header">
 				<div class="silhouette" onclick="openPhotoViewer()" title="Photos"></div>
+				<button type="button" class="deleteProfile" onclick="deletePerson()" title="Delete this profile" aria-label="Delete this profile"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/><path d="M10 11v5"/><path d="M14 11v5"/></svg></button>
 				<div id="details">
 					<div id="name"></div>
 					<div id="gender" onclick="editGender()"></div>

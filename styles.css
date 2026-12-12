@@ -3884,8 +3884,35 @@ body #profile #header{
 	position: relative;
 }
 
+/* The button to delete the profile is a small trash can at the top left of the badge, in the corner of the square that the circle sits in, it is only there in Edit Mode, and it turns red when it is pointed at */
+body #profile #header>.deleteProfile{
+	align-items: center;
+	background: var(--surface);
+	border: none;
+	border-radius: 50%;
+	box-shadow: 0 0 0 .15em var(--surface);
+	color: var(--textMuted);
+	cursor: pointer;
+	display: flex;
+	height: 1.8em;
+	justify-content: center;
+	left: .45em;
+	padding: 0;
+	position: absolute;
+	top: .45em;
+	width: 1.8em;
+	z-index: 1;
+	&:hover,
+	&:focus-visible{
+		background: rgb(var(--controlRgb) / .3);
+		color: var(--redBright);
+		outline: none;
+	}
+}
+
 /* Read-only: every way into an editor is hidden or inert, reading and following links stays as it was */
 body:not(.editMode){
+	#profile #header>.deleteProfile,
 	#profile #headerAbout .aboutEdit,
 	#relations .heading>.action,
 	#lifeEvents .header>.heading>.action,
