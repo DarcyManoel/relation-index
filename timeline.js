@@ -242,6 +242,48 @@ function getTimelineAge(birth, date) {
 	return age >= 0 ? age : null
 }
 
+// How long after the death an event is, for an event that is later than the death, in whole years from a year on, in whole months below that, and in days when both dates are whole and it is less than a month, a death or a burial on the very day of the death is said so, when the dates are only known to the year it says what is known, and the answer is null for an event that is not after the death, so the age is shown for it as for any other event, an event of the same time as the death is only counted for a burial, because the death itself is on that time
+function getTimelineAfterDeathText(death, date, isBurial) {
+	if(death?.year == null || date?.year == null){
+		return null
+	}
+
+	let deathTime = getTimelineYear(death)
+	let eventTime = getTimelineYear(date)
+
+	if(eventTime < deathTime || (eventTime == deathTime && !isBurial)){
+		return null
+	}
+
+	let pluralize = (count, word) => `${count} ${word}${count == 1 ? `` : `s`} after death`
+
+	if(death.month == null || date.month == null){
+		return date.year == death.year ? `Same year as death` : pluralize(date.year - death.year, `year`)
+	}
+
+	let months = (date.year - death.year) * 12 + date.month - death.month
+
+	if(death.day != null && date.day != null && date.day < death.day){
+		months -= 1
+	}
+
+	if(months >= 12){
+		return pluralize(Math.floor(months / 12), `year`)
+	}
+
+	if(months >= 1){
+		return pluralize(months, `month`)
+	}
+
+	if(death.day != null && date.day != null){
+		let days = Math.round((Date.UTC(date.year, date.month - 1, date.day) - Date.UTC(death.year, death.month - 1, death.day)) / 86400000)
+
+		return days <= 0 ? `Same day as death` : pluralize(days, `day`)
+	}
+
+	return `Same month as death`
+}
+
 // The dated milestones of the person on screen, oldest first, the birth, the places they lived in or had another connection with that have a year, the births of their children and of their younger siblings and the deaths of their parents and partners that fall in their lifetime, which needs a known birth year, then the marriage or union and the separation of each partner link that has a year of its own, then the custom events that the user wrote, which have a start and may have an end, then the death and the places they were buried in, a burial with no year goes right after the death, or at the end when there is no death, each one is { description, isDated, isOwn, key, sortTime, whenText, significanceKey, isSignificant }, key says which event it is and stays the same when the page is drawn again, the significance of an event is kept on the person under significanceKey, which is the key of the event, or for a custom event the key of the custom event, so the start and the end of one share it, an event is significant unless the person has said it is not, a custom event also has customEventId and, when it has an end, pairId, isDated is false for a burial with no year, which has no place on a line of time, isOwn is false for what happened to the family, and the age is the age of the person at that time
 function getTimelineEvents(personId) {
 	let person = persons[personId]
@@ -405,17 +447,19 @@ function getTimelineEvents(personId) {
 		if(customEvent.date){
 			let spanText = customEvent.endDate && !customEvent.endTitle ? ` \u2013 ${formatDateText(customEvent.endDate)}` : ``
 			let age = hasBirthYear ? getTimelineAge(birth, customEvent.date) : null
+			let afterDeathText = getTimelineAfterDeathText(death, customEvent.date, kind == `buried`)
 
 			addEvent(customEvent.date, extras.description, true, true, startKey, {
 				...extras,
-				whenText : `${formatDateText(customEvent.date)}${spanText}${age == null ? `` : ` \u00b7 Age ${age}`}`
+				whenText : `${formatDateText(customEvent.date)}${spanText}${afterDeathText ? ` \u00b7 ${afterDeathText}` : age == null ? `` : ` \u00b7 Age ${age}`}`
 			})
 		} else if(customEvent.endDate && !hasEndEvent){
 			let age = hasBirthYear ? getTimelineAge(birth, customEvent.endDate) : null
+			let afterDeathText = getTimelineAfterDeathText(death, customEvent.endDate, kind == `buried`)
 
 			addEvent(customEvent.endDate, extras.description, true, true, startKey, {
 				...extras,
-				whenText : `until ${formatDateText(customEvent.endDate)}${age == null ? `` : ` \u00b7 Age ${age}`}`
+				whenText : `until ${formatDateText(customEvent.endDate)}${afterDeathText ? ` \u00b7 ${afterDeathText}` : age == null ? `` : ` \u00b7 Age ${age}`}`
 			})
 		} else if(!customEvent.endDate){
 			events.push({
