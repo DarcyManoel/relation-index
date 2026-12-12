@@ -325,6 +325,7 @@ function getTimelineEvents(personId) {
 		let extras = {
 			...getEventTexts(customEvent.title, customEvent.place, kind),
 			customEventId : customEvent.id,
+			lifeKind : kind,
 			pairId : hasEndEvent ? customEvent.id : null,
 			significanceKey : `custom:${customEvent.id}`
 		}
@@ -351,7 +352,7 @@ function getTimelineEvents(personId) {
 				isDated : false,
 				isOwn : true,
 				key : startKey,
-				sortTime : kind == `buried` ? deathTime + .000001 : Infinity,
+				sortTime : kind == `buried` ? deathTime + .000001 : kind == `lived` && hasDeathYear ? deathTime - .000001 : Infinity,
 				whenText : `Date unknown`
 			})
 		}
@@ -362,6 +363,7 @@ function getTimelineEvents(personId) {
 				titleText : customEvent.endTitle,
 				placeName : null,
 				customEventId : customEvent.id,
+				lifeKind : kind,
 				pairId : customEvent.id,
 				significanceKey : `custom:${customEvent.id}`
 			})
@@ -370,6 +372,17 @@ function getTimelineEvents(personId) {
 
 	if(hasDeathYear){
 		addEvent(death, getAnchorDescription(anchorEventLists.died, `Died`), true, true, `death`, getAnchorExtras(anchorEventLists.died, `Died`))
+	}
+
+	// Whatever the dates say, a burial never comes before the death and a lived event never comes after it, with a death in the same year they keep this order too, the dates shown are not changed, only where the event stands in the list
+	if(hasDeathYear){
+		for(let event of events){
+			if(event.lifeKind == `buried`){
+				event.sortTime = Math.max(event.sortTime, deathTime + .000001)
+			} else if(event.lifeKind == `lived`){
+				event.sortTime = Math.min(event.sortTime, deathTime - .000001)
+			}
+		}
 	}
 
 	return events
