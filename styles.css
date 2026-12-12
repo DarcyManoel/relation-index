@@ -790,6 +790,24 @@ body{
 					gap: .35em;
 					margin-top: .35em;
 					padding-left: 1em;
+					>.coParent{
+						color: var(--textMuted);
+						font-size: .8em;
+						margin-top: .3em;
+						&:first-child{
+							margin-top: 0;
+						}
+						&.unrecorded{
+							font-style: italic;
+						}
+						>.name{
+							border-radius: .25em;
+							cursor: pointer;
+							&:hover{
+								color: var(--text);
+							}
+						}
+					}
 					>.entry{
 						align-items: center;
 						display: flex;
@@ -941,6 +959,13 @@ body{
 							&:hover>.barDates{
 								opacity: 1;
 							}
+							&.inLane{
+								background: rgb(var(--controlRgb) / .1);
+								border-radius: .4em;
+							}
+							&.laneStart{
+								margin-top: .4em;
+							}
 							&.hovered>.bar{
 								background: linear-gradient(var(--tint), var(--tint)), var(--tint);
 								filter: saturate(1.5);
@@ -1003,6 +1028,25 @@ body{
 					flex-direction: column;
 					gap: .45em;
 					padding-top: 1.4em;
+					>.laneCaption{
+						align-items: center;
+						color: var(--textMuted);
+						display: flex;
+						font-size: .72em;
+						font-style: italic;
+						height: calc(1.5em / .72);
+						user-select: none;
+						white-space: nowrap;
+						&.inLane{
+							background: rgb(var(--controlRgb) / .1);
+							border-radius: .35em;
+							margin: 0 -.35em;
+							padding: 0 .35em;
+						}
+						&.laneStart{
+							margin-top: .4em;
+						}
+					}
 					>.barLabel{
 						align-items: center;
 						display: flex;
@@ -1010,6 +1054,23 @@ body{
 						height: calc(1.5em / .82);
 						user-select: none;
 						white-space: nowrap;
+						&.inLane{
+							background: rgb(var(--controlRgb) / .1);
+							border-radius: .35em;
+							margin: 0 -.35em;
+							padding: 0 .35em;
+						}
+						&.laneStart{
+							margin-top: .4em;
+						}
+						&.childLane{
+							padding-left: 1.2em;
+						}
+						>.laneNote{
+							color: var(--textMuted);
+							font-size: .85em;
+							margin-left: .5em;
+						}
 						&.active{
 							font-weight: bold;
 						}
@@ -3816,6 +3877,29 @@ body dialog#printDialog{
 					}
 					&.active>.person{
 						font-weight: 600;
+					}
+					&.laneStart{
+						border-top: .2mm solid #e3e3e3;
+						margin-top: 1.5mm;
+					}
+					&.childLane>.person{
+						padding-left: 3mm;
+					}
+					&.caption{
+						min-height: 0;
+						>.chart{
+							min-height: 0;
+						}
+						>.person{
+							color: var(--text777);
+							font-size: 8.5pt;
+							font-style: italic;
+						}
+					}
+					>.person>.laneNote{
+						color: var(--text777);
+						font-size: 8pt;
+						margin-left: 1.5mm;
 					}
 					>.chart{
 						align-self: stretch;

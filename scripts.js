@@ -5057,8 +5057,9 @@ function buildPrintFamilyTimelineHtml(personId, options) {
 		return ``
 	}
 
-	let minTime = Math.min(...entries.map((entry) => Math.min(entry.startTime, entry.endTime)))
-	let maxTime = Math.max(...entries.map((entry) => Math.max(entry.startTime, entry.endTime)))
+	let timedEntries = entries.filter((entry) => !entry.isCaption)
+	let minTime = Math.min(...timedEntries.map((entry) => Math.min(entry.startTime, entry.endTime)))
+	let maxTime = Math.max(...timedEntries.map((entry) => Math.max(entry.startTime, entry.endTime)))
 
 	if(maxTime <= minTime){
 		maxTime = minTime + 1
@@ -5070,6 +5071,11 @@ function buildPrintFamilyTimelineHtml(personId, options) {
 	let axisHtml = `<div class="row axis"><div class="chart">${gridYears.map((gridYear) => `<span class="yearLabel" style="left: ${getYearPercent(gridYear)}%;">${gridYear}</span>`).join(``)}</div><div class="person"></div></div>`
 	let rowsHtml = entries
 		.map((entry) => {
+			// A caption of a lane is a thin line with the gridlines behind it, the name goes in the column of names, so the rows keep their places
+			if(entry.isCaption){
+				return `<div class="row caption${buildTimelineLaneClasses(entry)}"><div class="chart">${gridHtml}</div><div class="person">${escapeHtml(entry.name)}</div></div>`
+			}
+
 			let layout = getTimelineRowLayout(entry, minTime, maxTime)
 			let yearsText = entry.isLiving ? `b. ${entry.birth.year}` : `${entry.birth.year} \u2013 ${entry.death?.year ?? `?`}`
 			let barEndPercent = layout.leftPercent + layout.widthPercent
@@ -5087,7 +5093,7 @@ function buildPrintFamilyTimelineHtml(personId, options) {
 				yearsClass = ` inside`
 			}
 
-			return `<div class="row${entry.isActive ? ` active` : ``}"><div class="chart">${gridHtml}<div class="bar ${escapeHtml(entry.genderValue)}${entry.isLiving ? ` living` : ``}${entry.isActive ? ` active` : ``}" style="left: ${layout.leftPercent}%; width: ${layout.widthPercent}%;"></div><span class="years${yearsClass}" style="${yearsStyle}">${escapeHtml(yearsText)}</span></div><div class="person">${escapeHtml(entry.name)}</div></div>`
+			return `<div class="row${entry.isActive ? ` active` : ``}${buildTimelineLaneClasses(entry)}"><div class="chart">${gridHtml}<div class="bar ${escapeHtml(entry.genderValue)}${entry.isLiving ? ` living` : ``}${entry.isActive ? ` active` : ``}" style="left: ${layout.leftPercent}%; width: ${layout.widthPercent}%;"></div><span class="years${yearsClass}" style="${yearsStyle}">${escapeHtml(yearsText)}</span></div><div class="person">${escapeHtml(entry.name)}${entry.laneNote ? `<span class="laneNote">${escapeHtml(entry.laneNote)}</span>` : ``}</div></div>`
 		})
 		.join(``)
 
@@ -6093,6 +6099,10 @@ function installNameCueWrappers() {
 	let originalGetTimelineFamilyEntries = getTimelineFamilyEntries
 
 	getTimelineFamilyEntries = (personId) => originalGetTimelineFamilyEntries(personId).map((entry) => {
+		if(entry.isCaption){
+			return entry
+		}
+
 		let cueText = getBirthNameCueText(persons[Number(entry.personId)])
 
 		return cueText == `` || entry.name.includes(`(${cueText})`) ? entry : {

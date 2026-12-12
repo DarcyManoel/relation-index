@@ -102,12 +102,12 @@ function buildTimelineRowHtml(entry, layout, index) {
 	let datesText = `${formatDateText(entry.birth)} \u2013 ${entry.isLiving ? `present` : formatDateText(entry.death)}`
 	let datesStyle = layout.leftPercent <= 65 ? `left: ${layout.leftPercent}%;` : `right: ${Math.max(0, roundTimelinePercent(100 - (layout.leftPercent + layout.widthPercent)))}%;`
 
-	return `<div class="row${entry.isActive ? ` active` : ``}" data-index="${index}" onmouseenter="highlightTimelineRow(${index}, true)" onmouseleave="highlightTimelineRow(${index}, false)"><div class="bar ${escapeHtml(entry.genderValue)}${entry.isLiving ? ` living` : ``}${entry.isActive ? ` active` : ``}" style="left: ${layout.leftPercent}%; width: ${layout.widthPercent}%;"></div><span class="barDates" style="${datesStyle}">${escapeHtml(datesText)}</span></div>`
+	return `<div class="row${entry.isActive ? ` active` : ``}${buildTimelineLaneClasses(entry)}" data-index="${index}" onmouseenter="highlightTimelineRow(${index}, true)" onmouseleave="highlightTimelineRow(${index}, false)"><div class="bar ${escapeHtml(entry.genderValue)}${entry.isLiving ? ` living` : ``}${entry.isActive ? ` active` : ``}" style="left: ${layout.leftPercent}%; width: ${layout.widthPercent}%;"></div><span class="barDates" style="${datesStyle}">${escapeHtml(datesText)}</span></div>`
 }
 
 // One name in the column of names, the rows of that column are as tall as the rows of the chart and have the same gap, so each name lines up with its bar, and it shares the index of its row
 function buildTimelineLabelHtml(entry, index) {
-	return `<div class="barLabel${entry.isActive ? ` active` : ``}" data-index="${index}" data-person-id="${entry.personId}" onmouseenter="highlightTimelineRow(${index}, true)" onmouseleave="highlightTimelineRow(${index}, false)">${escapeHtml(entry.name)}</div>`
+	return `<div class="barLabel${entry.isActive ? ` active` : ``}${buildTimelineLaneClasses(entry)}" data-index="${index}" data-person-id="${entry.personId}" onmouseenter="highlightTimelineRow(${index}, true)" onmouseleave="highlightTimelineRow(${index}, false)">${escapeHtml(entry.name)}${entry.laneNote ? `<span class="laneNote">${escapeHtml(entry.laneNote)}</span>` : ``}</div>`
 }
 
 // A row and its name light up together, whichever of the two the mouse is on
@@ -135,10 +135,79 @@ function getTimelineFamilyEntries(personId) {
 		return []
 	}
 
-	return [...peopleIds]
+	let flatEntries = [...peopleIds]
 		.map(([entryPersonId, isActive]) => getTimelineEntry(entryPersonId, isActive))
 		.filter((entry) => entry)
 		.sort((firstEntry, secondEntry) => firstEntry.startTime - secondEntry.startTime || firstEntry.personId - secondEntry.personId)
+	let groupInfo = getPartnerChildGroups(personId)
+
+	if(!groupInfo.isGrouped){
+		return flatEntries
+	}
+
+	// With more than one partner, or a child with no partner as the other parent, the chart is in lanes, first the person, the parents and the siblings by birth, then a lane for each partner, the partner and then the children they have together, a lane for a known parent who is not a partner or for children with no other parent on record starts with a quiet line of its own
+	let entryById = new Map(flatEntries.map((entry) => [entry.personId, entry]))
+	let laneIds = new Set()
+	let laneEntries = []
+
+	for(let group of groupInfo.groups){
+		let partnerEntry = group.kind == `partner` ? entryById.get(group.otherId) : null
+		let childEntries = group.childIds.map((childId) => entryById.get(childId)).filter((entry) => entry)
+		let rows = []
+
+		if(group.kind == `partner`){
+			laneIds.add(group.otherId)
+		}
+
+		for(let childId of group.childIds){
+			laneIds.add(childId)
+		}
+
+		if(!partnerEntry && childEntries.length == 0){
+			continue
+		}
+
+		if(partnerEntry){
+			rows.push({
+				...partnerEntry,
+				inLane : true,
+				laneNote : getTimelineLaneNote(group.partner?.variant),
+				laneRole : `partner`
+			})
+		} else {
+			rows.push({
+				inLane : true,
+				isCaption : true,
+				name : group.otherId === null ? `Other parent unrecorded` : `with ${getNameLabel(persons[group.otherId])}`,
+				personId : null
+			})
+		}
+
+		rows.push(...childEntries.map((entry) => ({
+			...entry,
+			inLane : true,
+			laneRole : `child`
+		})))
+
+		rows[0].isLaneStart = true
+		laneEntries.push(...rows)
+	}
+
+	return [...flatEntries.filter((entry) => !laneIds.has(entry.personId)), ...laneEntries]
+}
+
+// What the lane of a partner says quietly after the name, when they got together, married or since, the year only, nothing when it is not recorded
+function getTimelineLaneNote(variant) {
+	if(variant?.date?.year == null){
+		return ``
+	}
+
+	return variant.subtype == `married` ? `m. ${variant.date.year}` : variant.subtype == `partner` ? `since ${variant.date.year}` : `${variant.date.year}`
+}
+
+// The classes that put a row or a name in a lane, the first one of a lane has a little space above and a hairline, and a child is a little indented in the column of names
+function buildTimelineLaneClasses(entry) {
+	return entry.inLane ? ` inLane${entry.isLaneStart ? ` laneStart` : ``}${entry.laneRole == `partner` ? ` partnerLane` : entry.laneRole == `child` ? ` childLane` : ``}` : ``
 }
 
 // Draws the lifespans of the person and of everyone linked to them directly on one shared axis, oldest birth at the top, nothing is drawn when the person has no links or when nobody has dates that are known well enough, and the bars are not links so clicking them does nothing
@@ -147,15 +216,17 @@ function buildTimelineFamilyBodyHtml(entries) {
 		return ``
 	}
 
-	let minTime = Math.min(...entries.map((entry) => Math.min(entry.startTime, entry.endTime)))
-	let maxTime = Math.max(...entries.map((entry) => Math.max(entry.startTime, entry.endTime)))
+	let timedEntries = entries.filter((entry) => !entry.isCaption)
+	let minTime = Math.min(...timedEntries.map((entry) => Math.min(entry.startTime, entry.endTime)))
+	let maxTime = Math.max(...timedEntries.map((entry) => Math.max(entry.startTime, entry.endTime)))
 
 	if(maxTime <= minTime){
 		maxTime = minTime + 1
 	}
 
-	let rowsHtml = entries.map((entry, index) => buildTimelineRowHtml(entry, getTimelineRowLayout(entry, minTime, maxTime), index)).join(``)
-	let labelsHtml = entries.map((entry, index) => buildTimelineLabelHtml(entry, index)).join(``)
+	// A line with a caption has no bar, it is as high as a row in both columns, so the rows keep lining up with their names
+	let rowsHtml = entries.map((entry, index) => entry.isCaption ? `<div class="row laneCaptionRow${buildTimelineLaneClasses(entry)}"></div>` : buildTimelineRowHtml(entry, getTimelineRowLayout(entry, minTime, maxTime), index)).join(``)
+	let labelsHtml = entries.map((entry, index) => entry.isCaption ? `<div class="laneCaption${buildTimelineLaneClasses(entry)}">${escapeHtml(entry.name)}</div>` : buildTimelineLabelHtml(entry, index)).join(``)
 
 	return `<div class="timelineBody"><div class="chartArea"><div class="gridlines">${buildTimelineGridlinesHtml(minTime, maxTime)}</div><div class="rows">${rowsHtml}</div></div><div class="labelsArea">${labelsHtml}</div></div>`
 }

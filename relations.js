@@ -1646,6 +1646,150 @@ function buildRelationEntryHtml(ownerId, role, entry) {
 	return `<div class="entry"><div class="badge ${role} ${genderValue}${isPlainText ? ` plain` : ``}"></div><div class="info"><div class="name${isPlainText ? `` : ` linked`}"${isPlainText ? `` : ` onclick="viewPerson(${entry.personId})"`}><span class="text">${escapeHtml(getRelationEntryLabel(entry))}</span>${warningHtml}${isPlainText ? `<span class="promote" onclick="promoteTextRelation(${ownerId}, ${escapeHtml(JSON.stringify(role))}, ${escapeHtml(JSON.stringify(entry.text))})">create profile</span>` : ``}</div><div class="meta">${escapeHtml(metaText)}</div></div></div>`
 }
 
+// The children of a person grouped by their other parent, which is worked out from the links that are already there, the blood parents of each child, a step, adoptive or foster parent never counts, and a link that is questioned or taken away does not either, the other parent of a child is matched with the partners of the person, typed ones and ones worked out from a shared child, and a child whose other parent is a known person who is not a partner goes in a group of that person, and a child with no other parent on record goes last, nothing is guessed, a group is { kind, otherId, partner, childIds }, kind is partner, other or none, the groups of partners are in the order of the dates they got together, and where that is not recorded by the birth of the first child, and then by the birth of the partner, the groups are only a layout when there are two partners or more, or when a child has no partner as the other parent, otherwise isGrouped is false and nothing is divided
+function getPartnerChildGroups(personId) {
+	let person = persons[personId]
+
+	if(!person){
+		return {
+			groups : [],
+			isGrouped : false
+		}
+	}
+
+	let parentMap = buildBloodParentMap()
+	let getBirthTime = (id) => {
+		let birth = persons[id] ? getPreferredDate(persons[id], `birth`) : null
+
+		return birth?.year == null ? Infinity : getTimelineYear(birth)
+	}
+	let childIds = new Set()
+
+	for(let entry of person.relations?.children ?? []){
+		if(entry.personId != null && persons[Number(entry.personId)]){
+			childIds.add(Number(entry.personId))
+		}
+	}
+
+	for(let [otherKey, other] of Object.entries(persons)){
+		if(Number(otherKey) !== personId && (other.relations?.parents ?? []).some((entry) => entry.personId != null && Number(entry.personId) === personId && isConstellationPathEntryActive(entry))){
+			childIds.add(Number(otherKey))
+		}
+	}
+
+	let partners = new Map()
+
+	for(let entry of person.relations?.partners ?? []){
+		let partnerId = entry.personId == null ? null : Number(entry.personId)
+
+		if(partnerId === null || !persons[partnerId] || partners.has(partnerId) || !isConstellationPathEntryActive(entry)){
+			continue
+		}
+
+		let variant = getPreferredRelationVariant(entry)
+
+		partners.set(partnerId, {
+			unionTime : variant?.date?.year == null ? null : getTimelineYear(variant.date),
+			variant : variant
+		})
+	}
+
+	let groupsByKey = new Map()
+	let ensureGroup = (key, kind, otherId) => {
+		if(!groupsByKey.has(key)){
+			groupsByKey.set(key, {
+				childIds : [],
+				kind : kind,
+				otherId : otherId,
+				partner : kind == `partner` ? partners.get(otherId) : null
+			})
+		}
+
+		return groupsByKey.get(key)
+	}
+
+	for(let partnerId of partners.keys()){
+		ensureGroup(`partner:${partnerId}`, `partner`, partnerId)
+	}
+
+	for(let childId of childIds){
+		let otherIds = [...(parentMap.get(childId) ?? [])].filter((parentId) => parentId !== personId).sort((firstId, secondId) => firstId - secondId)
+		let otherId = otherIds.find((parentId) => partners.has(parentId)) ?? otherIds[0] ?? null
+
+		if(otherId === null){
+			ensureGroup(`none`, `none`, null).childIds.push(childId)
+		} else if(partners.has(otherId)){
+			ensureGroup(`partner:${otherId}`, `partner`, otherId).childIds.push(childId)
+		} else {
+			ensureGroup(`other:${otherId}`, `other`, otherId).childIds.push(childId)
+		}
+	}
+
+	let groups = [...groupsByKey.values()]
+
+	for(let group of groups){
+		group.childIds.sort((firstId, secondId) => getBirthTime(firstId) - getBirthTime(secondId) || firstId - secondId)
+	}
+
+	let getGroupTime = (group) => [group.partner?.unionTime, group.childIds.length > 0 ? getBirthTime(group.childIds[0]) : null, group.otherId === null ? null : getBirthTime(group.otherId)].find((time) => time != null && Number.isFinite(time)) ?? Infinity
+	let sortGroups = (list) => list.sort((firstGroup, secondGroup) => getGroupTime(firstGroup) - getGroupTime(secondGroup) || (firstGroup.otherId ?? 0) - (secondGroup.otherId ?? 0))
+	let partnerGroups = sortGroups(groups.filter((group) => group.kind == `partner`))
+	let otherGroups = sortGroups(groups.filter((group) => group.kind == `other` && group.childIds.length > 0))
+	let noneGroups = groups.filter((group) => group.kind == `none` && group.childIds.length > 0)
+	let hasUngroupedChild = otherGroups.length > 0 || noneGroups.length > 0
+
+	return {
+		groups : [...partnerGroups, ...otherGroups, ...noneGroups],
+		isGrouped : partnerGroups.length >= 2 || (partnerGroups.length >= 1 && hasUngroupedChild) || otherGroups.length > 0
+	}
+}
+
+// The label over a group of children, the other parent as the lists write a person, without years, a child with no other parent on record is under a quiet line of its own
+function buildCoParentLabelHtml(group) {
+	if(group.otherId === null){
+		return `<div class="coParent unrecorded">Other parent unrecorded</div>`
+	}
+
+	return `<div class="coParent"><span class="with">with</span> <span class="name" onclick="viewPerson(${group.otherId})">${buildNameHtml(getPreferredName(persons[group.otherId]), true)}</span></div>`
+}
+
+// The children of the person on screen, drawn as one list as always, or in groups under the other parent when the family has more than one partner or a child with no partner as the other parent, a group is a label and then its entries, in the order of the birth, the entries are the same entries as in the one list, with the same marks, the same sources and the same link to the dialog
+function buildChildrenEntriesHtml(personId, entries) {
+	let groupInfo = getPartnerChildGroups(personId)
+	let buildEntries = (list) => list.map((entry) => buildRelationEntryHtml(personId, `children`, entry)).join(``)
+
+	if(!groupInfo.isGrouped){
+		return buildEntries(entries)
+	}
+
+	let entryByChildId = new Map(entries.filter((entry) => entry.personId != null).map((entry) => [Number(entry.personId), entry]))
+	let plainEntries = entries.filter((entry) => entry.personId == null)
+	let sections = groupInfo.groups.map((group) => ({
+		group : group,
+		entries : group.childIds.map((childId) => entryByChildId.get(childId)).filter((entry) => entry)
+	}))
+	let noneSection = sections.find((section) => section.group.kind == `none`)
+
+	if(plainEntries.length > 0){
+		if(noneSection){
+			noneSection.entries.push(...plainEntries)
+		} else {
+			sections.push({
+				group : {
+					kind : `none`,
+					otherId : null
+				},
+				entries : plainEntries
+			})
+		}
+	}
+
+	return sections
+		.filter((section) => section.entries.length > 0)
+		.map((section) => `${buildCoParentLabelHtml(section.group)}${buildEntries(sortRelationEntries(section.entries))}`)
+		.join(``)
+}
+
 // The relations of the person on screen are drawn as three lists under the header, parents, siblings and children, each with a label that opens the dialog on that role, an empty list is one dash that opens the same dialog, and every list is sorted from the oldest to the youngest
 function renderRelations(personId) {
 	clearProfileFocus?.()
@@ -1661,7 +1805,7 @@ function renderRelations(personId) {
 	document.getElementById(`relations`).innerHTML = relationRoles.map((role) => {
 		let entries = sortRelationEntries((person.relations?.[role] ?? []).filter(isRenderableRelationEntry))
 
-		return `<div class="role" data-role="${role}"><div class="heading" onclick="openRelationsDialog('${role}')"><span>${relationRoleLabels[role]}</span><span class="action">+ <u>e</u>dit</span></div><div class="entries">${entries.length == 0 ? `<div class="entry empty" onclick="openRelationsDialog('${role}')">\u2013</div>` : entries.map((entry) => buildRelationEntryHtml(personId, role, entry)).join(``)}</div></div>`
+		return `<div class="role" data-role="${role}"><div class="heading" onclick="openRelationsDialog('${role}')"><span>${relationRoleLabels[role]}</span><span class="action">+ <u>e</u>dit</span></div><div class="entries">${entries.length == 0 ? `<div class="entry empty" onclick="openRelationsDialog('${role}')">\u2013</div>` : role == `children` ? buildChildrenEntriesHtml(personId, entries) : entries.map((entry) => buildRelationEntryHtml(personId, role, entry)).join(``)}</div></div>`
 	}).join(``)
 }
 
