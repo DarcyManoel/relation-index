@@ -1294,6 +1294,258 @@ function buildAuditRowHtml(item, index) {
 	return `<div class="row" onclick="openAuditItem(${index})"><span class="badge ${escapeHtml(genderValue)}"></span><span class="info"><span class="top"><span class="name">${escapeHtml(getNameLabel(person))}${buildPersonCueHtml(person)}</span><span class="tag">${escapeHtml(categoryLabel)}</span></span><span class="issue">${escapeHtml(item.description)}</span></span></div>`
 }
 
+// The uncited claims, only what is written down and has nothing to back it, a recorded birth or death date, a life event, and a relation that was typed in, nothing about the shape of the tree, a claim is { personId, kindKey, label, text, eventId, role, otherId }, they are looked for again each time the dialog is drawn, so nothing is saved and a claim leaves the list as soon as a source is added to it
+let uncitedClaimKinds = [
+	{
+		key : `all`,
+		label : `All`
+	},
+	{
+		key : `dates`,
+		label : `Dates`
+	},
+	{
+		key : `events`,
+		label : `Life Events`
+	},
+	{
+		key : `relations`,
+		label : `Relations`
+	}
+]
+let uncitedClaimKindKey = `all`
+let uncitedShownClaims = []
+
+// A source list has a source when at least one of its entries has text
+function hasUncitedSource(noteText) {
+	return splitSourceEntryTexts(noteText).length > 0
+}
+
+// A recorded birth or death date counts when no date of the same kind has a source, and no life event Born or Died does either, since a source of that event backs the date, the date that is named is the starred one when it has a year
+function getUncitedDateClaims(personId, person) {
+	let claims = []
+
+	for(let [kind, label, eventKind] of [[`birth`, `Birth date`, `born`], [`death`, `Death date`, `died`]]){
+		let variants = (person[kind]?.variants ?? []).filter((variant) => variant.year != null)
+
+		if(variants.length == 0 || variants.some((variant) => hasUncitedSource(variant.note)) || (person.customEvents ?? []).some((event) => getEventPlaceKind(event) == eventKind && hasUncitedSource(event.note))){
+			continue
+		}
+
+		let preferredDate = getPreferredDate(person, kind)
+
+		claims.push({
+			personId : personId,
+			kindKey : `dates`,
+			label : label,
+			text : formatDateText(preferredDate?.year == null ? variants[0] : preferredDate)
+		})
+	}
+
+	return claims
+}
+
+// Every life event with no source entry, a place of a life is one of them, the summary is the title, the place and the date
+function getUncitedEventClaims(personId, person) {
+	return (person.customEvents ?? [])
+		.filter((event) => !hasUncitedSource(event.note))
+		.map((event) => ({
+			personId : personId,
+			kindKey : `events`,
+			label : `Life event`,
+			text : [
+				event.title || `Untitled`,
+				event.place || null,
+				event.date ? `${formatDateText(event.date)}${event.endDate && !event.endTitle ? ` \u2013 ${formatDateText(event.endDate)}` : ``}` : event.endDate ? `until ${formatDateText(event.endDate)}` : `Date unknown`
+			].filter((part) => part).join(` \u00b7 `),
+			eventId : event.id
+		}))
+}
+
+// The relations that a person typed in and that have no source entry, a relation that the page only worked out is skipped, and so is a link that was taken away, a link is written on both people, so the pair is one claim, it is kept under the person with the lower id, and either person can be opened from it, a pair counts as cited when any of the typed links of the pair has a source
+function getUncitedRelationClaims() {
+	let pairs = new Map()
+
+	for(let [personKey, person] of Object.entries(persons)){
+		let ownerId = Number(personKey)
+
+		for(let role of relationRoles){
+			for(let entry of person.relations?.[role] ?? []){
+				if(!isRenderableRelationEntry(entry) || !Array.isArray(entry.variants)){
+					continue
+				}
+
+				let manualVariants = getManualVariants(entry)
+
+				if(manualVariants.length == 0){
+					continue
+				}
+
+				let otherId = entry.personId == null ? null : Number(entry.personId)
+				let pairKey = otherId == null ? `text:${ownerId}:${role}:${normalizeNameText(entry.text)}` : role == `parents` ? `parent:${otherId}:${ownerId}` : role == `children` ? `parent:${ownerId}:${otherId}` : `${role}:${Math.min(ownerId, otherId)}:${Math.max(ownerId, otherId)}`
+
+				if(!pairs.has(pairKey)){
+					pairs.set(pairKey, {
+						isCited : false,
+						sides : []
+					})
+				}
+
+				let pair = pairs.get(pairKey)
+
+				pair.isCited = pair.isCited || manualVariants.some((variant) => hasUncitedSource(variant.note))
+
+				pair.sides.push({
+					ownerId : ownerId,
+					role : role,
+					otherId : otherId,
+					otherText : entry.text ?? null
+				})
+			}
+		}
+	}
+
+	return [...pairs.values()]
+		.filter((pair) => !pair.isCited)
+		.map((pair) => {
+			let side = [...pair.sides].sort((firstSide, secondSide) => firstSide.ownerId - secondSide.ownerId)[0]
+
+			return {
+				personId : side.ownerId,
+				kindKey : `relations`,
+				label : `Relation`,
+				role : side.role,
+				otherId : side.otherId,
+				text : side.otherText
+			}
+		})
+}
+
+// Everything uncited, in the order of the names of the people, then dates, life events and relations, so the list never jumps around between two drawings
+function scanUncitedClaims() {
+	let kindOrder = [`dates`, `events`, `relations`]
+	let claims = Object.entries(persons).flatMap(([personKey, person]) => [...getUncitedDateClaims(Number(personKey), person), ...getUncitedEventClaims(Number(personKey), person)])
+
+	return [...claims, ...getUncitedRelationClaims()].sort((firstClaim, secondClaim) => getNameLabel(persons[firstClaim.personId]).localeCompare(getNameLabel(persons[secondClaim.personId])) || firstClaim.personId - secondClaim.personId || kindOrder.indexOf(firstClaim.kindKey) - kindOrder.indexOf(secondClaim.kindKey))
+}
+
+// The years of a person as 1882\u20131954, b. 1882 or d. 1954, nothing when there are none
+function getUncitedLifespanText(person) {
+	let birthYear = getPreferredDate(person, `birth`)?.year
+	let deathYear = getPreferredDate(person, `death`)?.year
+
+	if(birthYear != null && deathYear != null){
+		return `${birthYear}\u2013${deathYear}`
+	}
+
+	return birthYear != null ? `b. ${birthYear}` : deathYear != null ? `d. ${deathYear}` : ``
+}
+
+// Every part of every name of a person, which is what the text filter looks in, the given name, the nickname, the family name and the birth name
+function getUncitedSearchText(personId) {
+	return normalizeNameText(personId == null || !persons[personId] ? `` : getPersonNameEntries(persons[personId]).map(formatNameSearchText).join(` `))
+}
+
+// A person as the lists write them, the name with the nickname in quotes and the birth name in brackets
+function buildUncitedPersonHtml(person) {
+	return buildNameHtml(getPreferredName(person), true)
+}
+
+function buildUncitedClaimHtml(claim, index) {
+	let textHtml = escapeHtml(claim.text ?? ``)
+
+	if(claim.kindKey == `relations`){
+		let otherHtml = claim.otherId != null && persons[claim.otherId] ? `<span class="otherPerson" onclick="event.stopPropagation(); openUncitedClaim(${index}, true)">${buildUncitedPersonHtml(persons[claim.otherId])}${getUncitedLifespanText(persons[claim.otherId]) == `` ? `` : ` <span class="lifespanCue">${escapeHtml(getUncitedLifespanText(persons[claim.otherId]))}</span>`}</span>` : escapeHtml(claim.text ?? ``)
+
+		textHtml = `${escapeHtml(relationRoleSingularLabels[claim.role])}: ${otherHtml}`
+	}
+
+	return `<div class="claim" onclick="openUncitedClaim(${index})"><span class="tag">${escapeHtml(claim.label)}</span><span class="summary">${textHtml}</span></div>`
+}
+
+// The section, the claims are filtered by the text and by the kind, the number in the heading is the number that the list shows, the pills show how many each kind has for the text, and the people are in groups
+function renderUncitedClaims() {
+	let filterText = normalizeNameText(document.getElementById(`uncitedFilterText`).value)
+	let textClaims = scanUncitedClaims().filter((claim) => filterText == `` || getUncitedSearchText(claim.personId).includes(filterText) || getUncitedSearchText(claim.otherId).includes(filterText))
+
+	uncitedShownClaims = textClaims.filter((claim) => uncitedClaimKindKey == `all` || claim.kindKey == uncitedClaimKindKey)
+
+	document.getElementById(`uncitedCount`).textContent = uncitedShownClaims.length
+	document.getElementById(`uncitedKindFilters`).innerHTML = uncitedClaimKinds
+		.map((kind) => `<div class="choice${kind.key == uncitedClaimKindKey ? ` selected` : ``}" onclick="setUncitedClaimKind('${kind.key}')">${kind.label} ${kind.key == `all` ? textClaims.length : textClaims.filter((claim) => claim.kindKey == kind.key).length}</div>`)
+		.join(``)
+
+	let groupsHtml = ``
+	let lastPersonId = null
+
+	uncitedShownClaims.forEach((claim, index) => {
+		if(claim.personId !== lastPersonId){
+			let person = persons[claim.personId]
+			let genderValue = getPreferredGender(person)?.value ?? `unknown`
+			let lifespanText = getUncitedLifespanText(person)
+
+			groupsHtml += `${lastPersonId === null ? `` : `</div>`}<div class="uncitedGroup"><div class="row" onclick="openUncitedPerson(${claim.personId})"><span class="badge ${escapeHtml(genderValue)}"></span><span class="info"><span class="top"><span class="name">${buildUncitedPersonHtml(person)}</span></span>${lifespanText == `` ? `` : `<span class="issue">${escapeHtml(lifespanText)}</span>`}</span></div>`
+			lastPersonId = claim.personId
+		}
+
+		groupsHtml += buildUncitedClaimHtml(claim, index)
+	})
+
+	document.getElementById(`uncitedList`).innerHTML = uncitedShownClaims.length == 0 ? `<div class="none">${filterText == `` && uncitedClaimKindKey == `all` ? `Every date, life event and relation has a source.` : `Nothing matches here.`}</div>` : `${groupsHtml}</div>`
+}
+
+function setUncitedClaimKind(kindKey) {
+	uncitedClaimKindKey = kindKey
+
+	renderUncitedClaims()
+}
+
+// The dialog closes and the person is opened, nothing else is switched on, the edit mode stays as it is, and the page scrolls to the place of the claim, the life event, the relations or the dates, so it is in view once the edit mode and the session source are turned on
+function openUncitedPerson(personId, scrollKindKey = null, eventId = null) {
+	if(!persons[personId]){
+		return
+	}
+
+	closeAudit()
+	viewPerson(personId)
+
+	if(scrollKindKey === null){
+		return
+	}
+
+	setTimeout(() => {
+		let targetElement = scrollKindKey == `events` ? [...document.querySelectorAll(`#lifeEvents [data-custom-event-id]`)].find((element) => element.dataset.customEventId == eventId) ?? document.getElementById(`lifeEvents`) : document.getElementById(scrollKindKey == `relations` ? `relations` : `lifespan`)
+
+		targetElement?.scrollIntoView({
+			behavior : `smooth`,
+			block : `center`
+		})
+	}, 60)
+}
+
+function openUncitedClaim(index, isOtherPerson = false) {
+	let claim = uncitedShownClaims[index]
+
+	if(!claim){
+		return
+	}
+
+	openUncitedPerson(isOtherPerson ? claim.otherId : claim.personId, claim.kindKey, isOtherPerson ? null : claim.eventId)
+}
+
+// The list is drawn again when something is saved while the audit is open, so a claim that got a source drops out of the queue and the count follows
+let originalSaveDataForUncitedClaims = saveData
+
+saveData = (...saveArguments) => {
+	let result = originalSaveDataForUncitedClaims(...saveArguments)
+
+	if(document.getElementById(`auditDialog`)?.open){
+		renderAudit()
+	}
+
+	return result
+}
+
 // The filter pills show how many items each category has, the list shows the items of the chosen one
 function renderAudit() {
 	let items = scanDatabaseAudit()
@@ -1306,10 +1558,14 @@ function renderAudit() {
 	auditShownItems = items.filter((item) => auditCategoryKey == `all` || item.categoryKey == auditCategoryKey)
 
 	document.getElementById(`auditList`).innerHTML = auditShownItems.length == 0 ? `<div class="none">Nothing is flagged here.</div>` : auditShownItems.map(buildAuditRowHtml).join(``)
+
+	renderUncitedClaims()
 }
 
 function openAudit() {
 	auditCategoryKey = `all`
+	uncitedClaimKindKey = `all`
+	document.getElementById(`uncitedFilterText`).value = ``
 
 	renderAudit()
 

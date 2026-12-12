@@ -1817,8 +1817,35 @@ body{
 					}
 				}
 			}
+			>.uncitedHeader{
+				align-items: center;
+				display: flex;
+				gap: .5em;
+				margin-top: .5em;
+				>.title{
+					font-weight: bold;
+				}
+				>.count{
+					background: rgb(var(--controlRgb) / .3);
+					border-radius: .75em;
+					color: var(--textMuted);
+					font-size: .8em;
+					padding: 0 .6em;
+				}
+			}
+			>.uncitedFilter{
+				background: rgb(var(--controlRgb) / .3);
+				border: none;
+				border-radius: .5em;
+				box-sizing: border-box;
+				color: inherit;
+				font: inherit;
+				padding: .4em .7em;
+				width: 100%;
+			}
 			>.auditList,
-			>.placePeople{
+			>.placePeople,
+			>.uncitedList{
 				display: flex;
 				flex-direction: column;
 				gap: .25em;
@@ -1829,7 +1856,43 @@ body{
 					color: var(--textMuted);
 					padding: .25em .5em;
 				}
-				>.row{
+				>.uncitedGroup{
+					display: flex;
+					flex-direction: column;
+					>.claim{
+						align-items: baseline;
+						border-radius: .5em;
+						cursor: pointer;
+						display: flex;
+						font-size: .9em;
+						gap: .6em;
+						padding: .15em .5em .15em 3.7em;
+						&:hover{
+							background: rgb(var(--controlRgb) / .3);
+						}
+						>.tag{
+							background: rgb(var(--controlRgb) / .3);
+							border-radius: .75em;
+							color: var(--textMuted);
+							flex: none;
+							font-size: .8em;
+							padding: 0 .6em;
+							white-space: nowrap;
+						}
+						>.summary{
+							min-width: 0;
+							overflow-wrap: anywhere;
+							>.otherPerson{
+								border-radius: .25em;
+								&:hover{
+									background: rgb(var(--controlRgb) / .5);
+								}
+							}
+						}
+					}
+				}
+				>.row,
+				>.uncitedGroup>.row{
 					align-items: center;
 					border-radius: .5em;
 					cursor: pointer;

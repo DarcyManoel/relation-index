@@ -448,6 +448,10 @@
 				<div class="title">Database audit</div>
 				<div class="choices" id="auditFilters"></div>
 				<div class="auditList" id="auditList"></div>
+				<div class="uncitedHeader"><span class="title">Uncited Claims</span><span class="count" id="uncitedCount">0</span></div>
+				<input type="text" class="uncitedFilter" id="uncitedFilterText" placeholder="Filter by name or family name" autocomplete="off" oninput="renderUncitedClaims()">
+				<div class="choices" id="uncitedKindFilters"></div>
+				<div class="uncitedList" id="uncitedList"></div>
 				<div class="buttons">
 					<button type="button" onclick="closeAudit()">Close</button>
 				</div>
