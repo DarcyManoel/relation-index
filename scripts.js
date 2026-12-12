@@ -6063,7 +6063,7 @@ function installNameCueWrappers() {
 		let entryHtml = originalBuildRelationEntryHtml(ownerId, role, entry)
 		let cueHtml = entry.personId == null ? `` : buildPersonCueHtml(persons[entry.personId])
 
-		return cueHtml == `` ? entryHtml : entryHtml.replace(/<span class="text">[^<]*<\/span>/, (nameHtml) => `${nameHtml}${cueHtml}`)
+		return cueHtml == `` ? entryHtml : entryHtml.replace(/<span class=\"text\">[^<]*<\/span>/, (nameHtml) => `${nameHtml}${cueHtml}`)
 	}
 
 	// The people of the search results and of every list of choices come from findPersonMatches, a person whose text does not show the birth name yet gets it behind the name, and then the years, and the text of the search results and the pickers is drawn by buildHighlightHtml, which draws the birth name and the years at the end of the text in the muted style and highlights only the name before them
@@ -6125,7 +6125,12 @@ function installNameCueWrappers() {
 			let entry = entries[index]
 
 			if(entry && entry.personId != null){
-				rowElement.querySelector(`.text`)?.insertAdjacentHTML(`beforeend`, buildPersonCueHtml(persons[entry.personId]))
+				// The name is its own span, so a long name is cut with dots while the birth name and the years stay whole behind it
+				let textElement = rowElement.querySelector(`.text`)
+
+				if(textElement){
+					textElement.innerHTML = `<span class="nameText">${textElement.innerHTML}</span>${buildPersonCueHtml(persons[entry.personId])}`
+				}
 			}
 		})
 	}

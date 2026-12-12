@@ -5318,3 +5318,35 @@ body dialog#photoDialog{
 		background: rgba(8, 9, 12, .72);
 	}
 }
+
+/* The name of an entry of the relations is followed by the birth name and the years on one line, a name that is too long is cut with dots and the cues behind it stay whole */
+body #profile #relations .entry>.info{
+	min-width: 0;
+	>.name{
+		>.text{
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+		>.birthNameCue,
+		>.lifespanCue{
+			flex: none;
+			margin-left: 0;
+		}
+	}
+}
+body dialog#relationsDialog #relationsEntries>.entry>.text{
+	display: flex;
+	min-width: 0;
+	>.nameText{
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	>.birthNameCue,
+	>.lifespanCue{
+		flex: none;
+	}
+}
