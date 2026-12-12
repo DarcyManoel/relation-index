@@ -13,11 +13,11 @@ let relationRoleSingularLabels = {
 	children : `child`
 }
 
-// Which kinds of link each role can have, a half sibling only exists between siblings, and a partner link is married, partner or separated, which is a pair who were together
+// Which kinds of link each role can have, a half sibling only exists between siblings, and a partner link is married or partner, which is a pair who were together
 let relationSubtypes = {
 	parents : [`biological`, `step`, `non-biological`, `unknown`],
 	siblings : [`biological`, `half`, `step`, `non-biological`, `unknown`],
-	partners : [`married`, `partner`, `separated`, `unknown`],
+	partners : [`married`, `partner`, `unknown`],
 	children : [`biological`, `step`, `non-biological`, `unknown`]
 }
 let relationSubtypeLabels = {
@@ -27,7 +27,6 @@ let relationSubtypeLabels = {
 	[`non-biological`] : `Non-biological`,
 	married : `Married`,
 	partner : `Partner`,
-	separated : `Separated`,
 	unknown : `Unknown`
 }
 
@@ -470,9 +469,10 @@ function fillPartnerDatesForm(variant) {
 // What a person written into a file by hand or by an older version may hold is made safe, entries of people that no longer exist are dropped, a person is only linked once under one role, every source gets all its parts, a single link of an older version becomes a list of links, and a subtype that the role does not have becomes unknown
 function sanitizeRelationVariant(role, variant) {
 	let blankVariant = getBlankRelationVariant()
-	let subtype = relationSubtypes[role].includes(variant.subtype) ? variant.subtype : `unknown`
+	// The kind separated is gone, a link of that kind in a file or a backup becomes a plain partner link, and the date of the separation is dropped with it
+	let subtype = variant.subtype == `separated` && role == `partners` ? `partner` : relationSubtypes[role].includes(variant.subtype) ? variant.subtype : `unknown`
 	let date = role == `partners` ? sanitizePartnerDate(variant.date) : null
-	let endDate = role == `partners` && subtype == `separated` ? sanitizePartnerDate(variant.endDate) : null
+	let endDate = null
 
 	return {
 		subtype : subtype,
