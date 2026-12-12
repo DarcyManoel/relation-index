@@ -2608,6 +2608,10 @@ body #directory>.constellation{
 		>.note{
 			color: var(--textMuted);
 		}
+		>.shared{
+			color: var(--textMuted);
+			flex-basis: 100%;
+		}
 		>.arrow{
 			color: var(--textMuted);
 			user-select: none;
@@ -2661,6 +2665,19 @@ body #directory>.constellation{
 		flex-wrap: wrap;
 		font-size: .8em;
 		gap: .5em;
+		>.sharedAncestry{
+			align-items: center;
+			color: var(--text);
+			cursor: pointer;
+			display: inline-flex;
+			gap: .35em;
+			user-select: none;
+			white-space: nowrap;
+			>input{
+				cursor: pointer;
+				margin: 0;
+			}
+		}
 		>.filter{
 			color: var(--text);
 			font-weight: bold;

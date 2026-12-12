@@ -3244,6 +3244,7 @@ let constellationColorSchemes = {
 		pointedRingInner : `#eef0f4`,
 		pointedRingOuter : `rgba(17, 19, 23, .95)`,
 		relationRing : `rgba(126, 168, 218, .95)`,
+		sharedAncestry : `rgba(255, 92, 92, .95)`,
 		selectedHaloFill : `rgba(170, 180, 200, .12)`,
 		selectedHaloStroke : `rgba(220, 226, 238, .7)`,
 		undatedBand : `rgba(255, 255, 255, .05)`,
@@ -3277,6 +3278,7 @@ let constellationColorSchemes = {
 		pointedRingInner : `#000000`,
 		pointedRingOuter : `rgba(255, 255, 255, .95)`,
 		relationRing : `rgba(74, 118, 168, .95)`,
+		sharedAncestry : `rgba(200, 28, 28, .95)`,
 		selectedHaloFill : `rgba(120, 120, 120, .16)`,
 		selectedHaloStroke : `rgba(60, 60, 60, .75)`,
 		undatedBand : `rgba(200, 200, 200, .2)`,
@@ -3343,6 +3345,12 @@ let constellationFamilyCirclePaddingPixels = 9
 
 // The person that a click on a dot or on a row of the list has locked, the path from the person on screen to them stays drawn while the pointer is elsewhere, a second click on the same person opens them, null when nobody is locked, the lock is dropped whenever the directory closes or opens, and the links that the path can follow, who is linked to whom, which is worked out once for each picture and dropped when the picture is made again, and the text of the strip under the picture as it was last drawn, so the strip is only written again when it changed
 let lockedConstellationPersonId = null
+
+// The overlay of the partners who share close blood ancestry, it is only what is on screen, nothing is saved and nothing is written on a person, it is off whenever the directory opens or closes, the loops are worked out when the overlay is on and dropped when the picture is made again, a parent link counts for it when its kind is one of these, step and non-biological parents, which are the adoptive and foster ones, never count, and the furthest apart the partners and their shared ancestor may be, in generations, which is as far as second cousins
+let isSharedAncestryShown = false
+let sharedAncestryLoops = null
+let sharedAncestryBloodSubtypes = [`biological`, `unknown`]
+let sharedAncestryMaximumGenerations = 3
 let constellationPathAdjacency = null
 let constellationPathStripHtml = null
 
@@ -4009,6 +4017,262 @@ function findConstellationPath(startId, targetId) {
 	return null
 }
 
+// Who the blood parents of each person are, from the links that hold, written on either the child or the parent, a link counts when a typed source or a source the page worked out and that was not questioned holds it with a kind that is a blood kind
+function buildBloodParentMap() {
+	let parentMap = new Map()
+	let addBloodLink = (parentId, childId, entry) => {
+		if(parentId == null || childId == null || parentId === childId || !persons[parentId] || !persons[childId] || !Array.isArray(entry.variants)){
+			return
+		}
+
+		if([...getManualVariants(entry), ...getUnquestionedInferences(entry)].some((variant) => sharedAncestryBloodSubtypes.includes(variant.subtype))){
+			parentMap.set(childId, (parentMap.get(childId) ?? new Set()).add(parentId))
+		}
+	}
+
+	for(let [personKey, person] of Object.entries(persons)){
+		let personId = Number(personKey)
+
+		for(let entry of person.relations?.parents ?? []){
+			addBloodLink(entry.personId == null ? null : Number(entry.personId), personId, entry)
+		}
+
+		for(let entry of person.relations?.children ?? []){
+			addBloodLink(personId, entry.personId == null ? null : Number(entry.personId), entry)
+		}
+	}
+
+	return parentMap
+}
+
+// The people above a person, the person themselves at zero generations, with the fewest generations to each and the person one step down on the way to them, which is how the chain from an ancestor down to the person is read back
+function findBloodAncestors(parentMap, personId, maximumGenerations) {
+	let ancestors = new Map([[personId, {
+		generations : 0,
+		nextId : null
+	}]])
+	let level = [personId]
+
+	for(let generations = 1; generations <= maximumGenerations && level.length > 0; generations++){
+		let nextLevel = []
+
+		for(let childId of level){
+			for(let parentId of [...(parentMap.get(childId) ?? [])].sort((firstId, secondId) => firstId - secondId)){
+				if(!ancestors.has(parentId)){
+					ancestors.set(parentId, {
+						generations : generations,
+						nextId : childId
+					})
+					nextLevel.push(parentId)
+				}
+			}
+		}
+
+		level = nextLevel
+	}
+
+	return ancestors
+}
+
+// How the two people are related for their distances to the closest shared ancestor, the nearer one first, with the kinds of relation that the overlay finds, null for any other
+function getSharedAncestryLabel(nearGenerations, farGenerations, apexCount) {
+	if(nearGenerations == 0){
+		return farGenerations == 1 ? `parent and child` : `${farGenerations == 2 ? `` : `great-`.repeat(farGenerations - 2)}grandparent and ${farGenerations == 2 ? `` : `great-`.repeat(farGenerations - 2)}grandchild`
+	}
+
+	if(nearGenerations == 1){
+		return farGenerations == 1 ? (apexCount >= 2 ? `full siblings` : `half siblings`) : `${farGenerations == 2 ? `` : `great-`.repeat(farGenerations - 2)}aunt/uncle and ${farGenerations == 2 ? `` : `great-`.repeat(farGenerations - 2)}niece/nephew`
+	}
+
+	let degree = nearGenerations - 1
+	let ordinalText = degree == 1 ? `1st` : degree == 2 ? `2nd` : `${degree}th`
+
+	return `${ordinalText} cousins${farGenerations == nearGenerations ? `` : farGenerations - nearGenerations == 1 ? ` once removed` : ` ${farGenerations - nearGenerations} times removed`}`
+}
+
+// Every pair of partners, typed or worked out from the children they share, who are of the same blood closely enough, up to second cousins, a pair has one loop, the partner link between them, and from every closest shared ancestor the chain of parents and children down to each of the two, the closest shared ancestors are the shared ones that are not above another shared one, a tie by marriage alone, with no shared blood ancestor, is never found, the loops are in the order of the ids of the pair
+function findSharedAncestryLoops() {
+	let parentMap = buildBloodParentMap()
+	let ancestorCache = new Map()
+	let getAllAncestors = (personId) => {
+		if(!ancestorCache.has(personId)){
+			ancestorCache.set(personId, findBloodAncestors(parentMap, personId, 60))
+		}
+
+		return ancestorCache.get(personId)
+	}
+	let pairKeys = new Set()
+	let loops = []
+
+	for(let [personKey, person] of Object.entries(persons)){
+		for(let entry of person.relations?.partners ?? []){
+			let firstId = Number(personKey)
+			let secondId = entry.personId == null ? null : Number(entry.personId)
+
+			if(secondId == null || secondId === firstId || !persons[secondId] || !isConstellationPathEntryActive(entry)){
+				continue
+			}
+
+			pairKeys.add(`${Math.min(firstId, secondId)}:${Math.max(firstId, secondId)}`)
+		}
+	}
+
+	for(let pairKey of [...pairKeys].sort()){
+		let [firstId, secondId] = pairKey.split(`:`).map(Number)
+		let firstAncestors = findBloodAncestors(parentMap, firstId, sharedAncestryMaximumGenerations)
+		let secondAncestors = findBloodAncestors(parentMap, secondId, sharedAncestryMaximumGenerations)
+		let sharedIds = [...firstAncestors.keys()].filter((ancestorId) => secondAncestors.has(ancestorId))
+		let apexIds = sharedIds.filter((ancestorId) => !sharedIds.some((otherId) => otherId !== ancestorId && getAllAncestors(otherId).has(ancestorId)))
+
+		if(apexIds.length == 0){
+			continue
+		}
+
+		let closestId = [...apexIds].sort((leftId, rightId) => firstAncestors.get(leftId).generations + secondAncestors.get(leftId).generations - firstAncestors.get(rightId).generations - secondAncestors.get(rightId).generations || leftId - rightId)[0]
+		let generations = [firstAncestors.get(closestId).generations, secondAncestors.get(closestId).generations].sort()
+		let buildChain = (ancestors, apexId, personId) => {
+			let chain = [apexId]
+
+			for(let stepId = apexId; stepId !== personId; ){
+				stepId = ancestors.get(stepId).nextId
+
+				chain.push(stepId)
+			}
+
+			return chain
+		}
+		let chains = apexIds.flatMap((apexId) => [buildChain(firstAncestors, apexId, firstId), buildChain(secondAncestors, apexId, secondId)])
+
+		loops.push({
+			pairIds : [firstId, secondId],
+			apexIds : apexIds,
+			chains : chains,
+			label : getSharedAncestryLabel(generations[0], generations[1], apexIds.length),
+			memberIds : new Set([firstId, secondId, ...chains.flat()])
+		})
+	}
+
+	return loops
+}
+
+function getSharedAncestryLoops() {
+	if(!isSharedAncestryShown){
+		return []
+	}
+
+	sharedAncestryLoops = sharedAncestryLoops ?? findSharedAncestryLoops()
+
+	return sharedAncestryLoops
+}
+
+// The overlay is turned on or off from the box in the bar under the picture
+function setSharedAncestryShown(isShown) {
+	isSharedAncestryShown = isShown === true
+
+	paintConstellation()
+}
+
+function buildSharedAncestryToggleHtml() {
+	return `<label class="sharedAncestry"><input type="checkbox" id="sharedAncestryToggle" onchange="setSharedAncestryShown(this.checked)"${isSharedAncestryShown ? ` checked` : ``}>Shared ancestry</label>`
+}
+
+// The loops in red, the dashed lines are the chains of descent from the shared ancestors down to the two partners, and the solid line is the partner link, drawn last so the marriage tie reads apart from the shared descent, with the same wide line in the colour behind the dots under each, as the chain of the path has
+function strokeSharedAncestryLoops(context, layout, loops, colors) {
+	let strokeStep = (firstId, secondId) => {
+		let firstNode = layout.nodeByPersonId.get(firstId)
+		let secondNode = layout.nodeByPersonId.get(secondId)
+
+		if(firstNode && secondNode){
+			context.beginPath()
+			context.moveTo(Math.round(firstNode.x) + .5, Math.round(firstNode.y) + .5)
+			context.lineTo(Math.round(secondNode.x) + .5, Math.round(secondNode.y) + .5)
+			context.stroke()
+		}
+	}
+
+	for(let [outlineWidth, lineWidth] of [[4.5, 2]]){
+		for(let isChainPass of [true, false]){
+			for(let styleIndex of [0, 1]){
+				context.strokeStyle = styleIndex == 0 ? colors.pointedRingOuter : colors.sharedAncestry
+				context.lineWidth = styleIndex == 0 ? outlineWidth : lineWidth + (isChainPass ? 0 : .5)
+				context.setLineDash(isChainPass ? [7, 4] : [])
+
+				for(let loop of loops){
+					if(isChainPass){
+						for(let chain of loop.chains){
+							for(let stepIndex = 1; stepIndex < chain.length; stepIndex++){
+								strokeStep(chain[stepIndex - 1], chain[stepIndex])
+							}
+						}
+					} else {
+						strokeStep(loop.pairIds[0], loop.pairIds[1])
+					}
+				}
+			}
+		}
+	}
+
+	context.setLineDash([])
+}
+
+// Crisp red rings on the two partners and on the shared ancestors, the ancestors have a second, wider ring, because they are the top of the loop
+function strokeSharedAncestryRings(context, layout, loops, colors) {
+	let ringIds = new Map()
+
+	for(let loop of loops){
+		for(let personId of loop.pairIds){
+			ringIds.set(personId, ringIds.get(personId) ?? false)
+		}
+
+		for(let apexId of loop.apexIds){
+			ringIds.set(apexId, true)
+		}
+	}
+
+	for(let [personId, isApex] of ringIds){
+		let node = layout.nodeByPersonId.get(personId)
+
+		if(!node){
+			continue
+		}
+
+		context.lineWidth = 2
+		context.strokeStyle = colors.sharedAncestry
+		context.beginPath()
+		context.arc(node.x, node.y, constellationDotRadiusPixels + 4.5, 0, Math.PI * 2)
+		context.stroke()
+
+		if(isApex){
+			context.lineWidth = 1.5
+			context.beginPath()
+			context.arc(node.x, node.y, constellationDotRadiusPixels + 8, 0, Math.PI * 2)
+			context.stroke()
+		}
+	}
+}
+
+// The line of the strip about the overlay, when it is on, nothing found says so, with nobody chosen it counts the pairs, and for a person who is in a loop it says who the pair is, how they are related and who the shared ancestors are, in a neutral voice
+function buildSharedAncestryStripHtml(displayedPath) {
+	if(!isSharedAncestryShown){
+		return ``
+	}
+
+	let loops = getSharedAncestryLoops()
+
+	if(loops.length == 0){
+		return `<span class="shared">Shared ancestry: no partners with close shared blood ancestry were found, as far as second cousins</span>`
+	}
+
+	let personId = displayedPath ? displayedPath.targetId : null
+	let ownLoops = personId === null ? [] : loops.filter((loop) => loop.memberIds.has(personId))
+
+	if(ownLoops.length == 0){
+		return displayedPath ? `` : `<span class="shared">Shared ancestry: ${loops.length} ${loops.length == 1 ? `pair of partners shares` : `pairs of partners share`} close blood ancestry, point at one of them to see how</span>`
+	}
+
+	return ownLoops.slice(0, 3).map((loop) => `<span class="shared">Shared ancestry: ${buildConstellationPathStepHtml(loop.pairIds[0], ``)} and ${buildConstellationPathStepHtml(loop.pairIds[1], ``)} are ${escapeHtml(loop.label)}, ${loop.apexIds.length == 1 ? `shared ancestor` : `shared ancestors`} ${loop.apexIds.map((apexId) => buildConstellationPathStepHtml(apexId, ``)).join(` and `)}</span>`).join(``) + (ownLoops.length > 3 ? `<span class="shared">and ${ownLoops.length - 3} more</span>` : ``)
+}
+
 // The person that the picture and the strip are about, the person under the pointer, on a dot or on a row of the list, is looked at for as long as the pointer is there, and when the pointer is on nobody the locked person is, so looking at somebody else never loses the lock
 function getDisplayedConstellationTargetId() {
 	let targetId = hoveredConstellationPersonId ?? directoryHighlight?.personId ?? lockedConstellationPersonId
@@ -4151,7 +4415,7 @@ function updateConstellationPathStrip(displayedPath) {
 		return
 	}
 
-	let stripHtml = buildConstellationPathHtml(displayedPath)
+	let stripHtml = `${buildConstellationPathHtml(displayedPath)}${buildSharedAncestryStripHtml(displayedPath)}`
 
 	if(stripHtml !== constellationPathStripHtml){
 		stripElement.innerHTML = stripHtml
@@ -4238,7 +4502,12 @@ function paintConstellation() {
 	let isPathMode = displayedPath !== null && displayedPath.startId !== null
 	let pathIdSet = new Set(isPathMode ? (displayedPath.ids ?? [displayedPath.startId, displayedPath.targetId]) : [])
 
-	if(isPathMode){
+	// While the overlay of the shared ancestry is on and has found pairs, every other dot and line fades back too, and the loops are drawn over the faded lines and under the chain of the path
+	let sharedLoops = getSharedAncestryLoops()
+	let isSharedMode = sharedLoops.length > 0
+	let loopIdSet = new Set(sharedLoops.flatMap((loop) => [...loop.memberIds]))
+
+	if(isPathMode || isSharedMode){
 		focusIds = null
 
 		if(highlightMemberIds){
@@ -4248,8 +4517,12 @@ function paintConstellation() {
 			strokeConstellationLinks(context, layout, colors.unrelatedLine, 1, () => true)
 		}
 
+		if(isSharedMode){
+			strokeSharedAncestryLoops(context, layout, sharedLoops, colors)
+		}
+
 		// The chain is drawn over everything, a wide line in the colour behind the dots under a narrower crisp one, so it stands out from every line next to it
-		if(displayedPath.ids){
+		if(isPathMode && displayedPath.ids){
 			strokeConstellationPath(context, layout, displayedPath.ids, colors.pointedRingOuter, 5)
 			strokeConstellationPath(context, layout, displayedPath.ids, colors.focusLine, 2.5)
 		}
@@ -4305,13 +4578,14 @@ function paintConstellation() {
 		for(let node of cluster.nodes){
 			let isFamilyMember = highlightMemberIds !== null && highlightMemberIds.has(node.personId)
 			let isOnPath = pathIdSet.has(node.personId)
-			let isDimmed = directoryHighlight !== null && highlightMemberIds !== null && !isFamilyMember && node.personId !== directoryHighlight.personId && !isOnPath
+			let isInLoop = loopIdSet.has(node.personId)
+			let isDimmed = directoryHighlight !== null && highlightMemberIds !== null && !isFamilyMember && node.personId !== directoryHighlight.personId && !isOnPath && !isInLoop
 
 			let isDirectRelation = focusIds !== null && node.personId !== hoveredConstellationPersonId && focusIds.has(node.personId)
-			let hoverFactor = isPathMode ? (isOnPath || isFamilyMember ? 1 : constellationUnrelatedFadeFactor) : !focusIds || focusIds.has(node.personId) ? 1 : constellationUnrelatedFadeFactor
+			let hoverFactor = isPathMode || isSharedMode ? (isOnPath || isInLoop || isFamilyMember ? 1 : constellationUnrelatedFadeFactor) : !focusIds || focusIds.has(node.personId) ? 1 : constellationUnrelatedFadeFactor
 
 			// A person of the chain is at full strength, also when the year of the dot is only a guess
-			context.globalAlpha = isOnPath ? 1 : (isDimmed ? .2 : node.isEstimated ? .5 : 1) * hoverFactor
+			context.globalAlpha = isOnPath || isInLoop ? 1 : (isDimmed ? .2 : node.isEstimated ? .5 : 1) * hoverFactor
 			context.fillStyle = colors.genderColors[node.genderValue] ?? colors.genderColors.unknown
 
 			// In the dark theme a dot glows a little in its own colour
@@ -4368,6 +4642,10 @@ function paintConstellation() {
 				context.stroke()
 			}
 		}
+	}
+
+	if(isSharedMode){
+		strokeSharedAncestryRings(context, layout, sharedLoops, colors)
 	}
 
 	// The ring of the person of the row is drawn last, a white ring under a black one, so it stands out from every dot and ring around it
@@ -4730,6 +5008,7 @@ renderDirectory = () => {
 
 	constellationPathAdjacency = null
 	constellationPathStripHtml = null
+	sharedAncestryLoops = null
 
 	originalRenderDirectoryForConstellation()
 
@@ -4750,7 +5029,7 @@ renderDirectory = () => {
 	hoveredDirectoryRowElement = null
 	directoryHighlight = null
 
-	groupsElement.insertAdjacentHTML(`beforebegin`, `<div class="constellation"><div class="scroller"><canvas id="constellationAxis" aria-hidden="true"></canvas><canvas id="constellationCanvas" aria-label="Family constellation, every person is a dot and the height is the year of birth"></canvas></div><div class="path" id="constellationPath"></div><div class="status">${buildConstellationStatusHtml(constellationLayout)}</div></div>`)
+	groupsElement.insertAdjacentHTML(`beforebegin`, `<div class="constellation"><div class="scroller"><canvas id="constellationAxis" aria-hidden="true"></canvas><canvas id="constellationCanvas" aria-label="Family constellation, every person is a dot and the height is the year of birth"></canvas></div><div class="path" id="constellationPath"></div><div class="status">${buildSharedAncestryToggleHtml()}${buildConstellationStatusHtml(constellationLayout)}</div></div>`)
 
 	syncLockedDirectoryRows()
 
@@ -4775,6 +5054,7 @@ let originalOpenDirectoryForConstellation = openDirectory
 openDirectory = () => {
 	activeConstellationRootId = null
 	lockedConstellationPersonId = null
+	isSharedAncestryShown = false
 
 	originalOpenDirectoryForConstellation()
 }
@@ -4782,8 +5062,9 @@ openDirectory = () => {
 let originalSetDirectoryVisibleForConstellation = setDirectoryVisible
 
 setDirectoryVisible = (isVisible) => {
-	// A locked person is only kept while the directory stays open
+	// A locked person and the overlay of the shared ancestry are only kept while the directory stays open
 	lockedConstellationPersonId = null
+	isSharedAncestryShown = false
 
 	originalSetDirectoryVisibleForConstellation(isVisible)
 
