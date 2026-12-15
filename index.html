@@ -493,10 +493,6 @@
 			</div>
 		</dialog>
 	</body>
-	<!-- the four scripts are read in this order, scripts.js first, because it holds the core, the notes, the sources, the print dossier, the contacts, the cause of death and the names, and the files after it wrap functions of it and of each other, timeline.js has the functions only, Leaflet is read just before places.js, which holds the map, and relations.js is read last, because its last lines put on the extensions that wrap functions of every file and then start the app -->
-	<script type="text/javascript"src="scripts.js"></script>
-	<script type="text/javascript"src="timeline.js"></script>
-	<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"crossorigin=""></script>
-	<script type="text/javascript"src="places.js"></script>
-	<script type="text/javascript"src="relations.js"></script>
+	<!-- storage.js loads the saved data, then reads scripts.js, timeline.js, Leaflet, places.js and relations.js in that order -->
+	<script src="storage.js"></script>
 </html>

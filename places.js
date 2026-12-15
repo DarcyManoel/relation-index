@@ -103,7 +103,7 @@ function sanitizePlaceCoordinates(rawCoordinates) {
 
 function loadPlaceCoordinates() {
 	try {
-		return sanitizePlaceCoordinates(JSON.parse(localStorage.getItem(placeCoordinatesStorageKey)))
+		return sanitizePlaceCoordinates(appStorage.get(placeCoordinatesStorageKey) ?? {})
 	} catch {
 		return Object.create(null)
 	}
@@ -112,7 +112,7 @@ function loadPlaceCoordinates() {
 // A full browser must not stop a place from being used, the coordinates are then only kept until the page is closed
 function savePlaceCoordinates() {
 	try {
-		localStorage.setItem(placeCoordinatesStorageKey, JSON.stringify(placeCoordinates))
+		appStorage.set(placeCoordinatesStorageKey, { ...placeCoordinates })
 	} catch {
 		// nothing to do, the coordinates are still in memory
 	}

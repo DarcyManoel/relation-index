@@ -1,7 +1,7 @@
-let persons = JSON.parse(localStorage.getItem(`persons`)) || {}
+let persons = appStorage.get(`persons`) || {}
 
 // The history is the list of viewed people with the active person last, it is saved as well so a refresh brings back the same person and deleting still falls back to the one viewed before, ids of people that no longer exist are dropped when it is loaded
-let activeHistory = (JSON.parse(localStorage.getItem(`activeHistory`)) || []).filter((id) => persons[id])
+let activeHistory = (appStorage.get(`activeHistory`) || []).filter((id) => persons[id])
 
 // What the note under the Export button needs, when the last export was and how many changes were made since, it is kept in the browser so it survives closing the page, savedDataText is the people as they were at the last save, so the next save can tell whether anything changed
 let exportState = {
@@ -18,8 +18,8 @@ let exportUrgentChangeCount = 5
 
 // Everything that has to survive a refresh is written here
 function saveData() {
-	localStorage.setItem(`persons`, JSON.stringify(persons))
-	localStorage.setItem(`activeHistory`, JSON.stringify(activeHistory))
+	appStorage.set(`persons`, persons)
+	appStorage.set(`activeHistory`, activeHistory)
 
 	countChangesSinceLastSave()
 }
