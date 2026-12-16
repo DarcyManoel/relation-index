@@ -6209,6 +6209,9 @@ function installNameCueWrappers() {
 // Edit Mode: a profile is read-only until Edit is clicked, then every profile is editable, through other people and after a refresh, until Stop editing is clicked, the Session Source box that takes the place of the Edit button appears with it but starts empty on every refresh and every change of person, and the button beside the empty box of the sources of a field adds the session source to the sources of what is being edited
 let isEditMode = false
 let sessionSourceText = ``
+
+// While the session source is pinned it is locked and kept when the person changes, it is only held in memory, so a refresh of the page makes it unpinned and empty again
+let isSessionSourcePinned = false
 let editModeStorageKey = `relationIndexEditMode`
 
 // What is kept between visits is only whether editing is on, the session source is never kept so it starts empty after a refresh
@@ -6227,11 +6230,13 @@ function saveEditModeState() {
 function setEditMode(isEnabled) {
 	isEditMode = isEnabled
 
-	if(!isEnabled){
+	if(!isEnabled && !isSessionSourcePinned){
 		sessionSourceText = ``
 
 		document.getElementById(`sessionSourceInput`).value = ``
 	}
+
+	updateSessionSourcePin()
 
 	document.body.classList.toggle(`editMode`, isEnabled)
 	document.getElementById(`editButton`).classList.toggle(`active`, isEnabled)
@@ -6266,6 +6271,7 @@ function toggleEditMode() {
 function updateSessionSource() {
 	sessionSourceText = document.getElementById(`sessionSourceInput`).value.trim()
 
+	updateSessionSourcePin()
 	saveEditModeState()
 	refreshSessionSourceButtons()
 }
@@ -6311,7 +6317,7 @@ getProfileNavTargets = () => {
 
 // The session source is emptied while editing stays on, the box and the buttons beside the sources of a field follow
 function clearSessionSource() {
-	if(sessionSourceText == `` && document.getElementById(`sessionSourceInput`).value == ``){
+	if(isSessionSourcePinned || (sessionSourceText == `` && document.getElementById(`sessionSourceInput`).value == ``)){
 		return
 	}
 
@@ -6319,7 +6325,32 @@ function clearSessionSource() {
 
 	document.getElementById(`sessionSourceInput`).value = ``
 
+	updateSessionSourcePin()
 	refreshSessionSourceButtons()
+}
+
+// The pin locks the box, so what is in it cannot be edited by accident, and keeps the session source when the person changes, unpinning unlocks the box and keeps the text, which is then emptied by the next change of person like before, an empty box cannot be pinned
+function toggleSessionSourcePin() {
+	if(!isSessionSourcePinned && sessionSourceText == ``){
+		return
+	}
+
+	isSessionSourcePinned = !isSessionSourcePinned
+
+	updateSessionSourcePin()
+}
+
+function updateSessionSourcePin() {
+	let pinButton = document.getElementById(`sessionSourcePin`)
+
+	document.getElementById(`sessionSource`).classList.toggle(`pinned`, isSessionSourcePinned)
+
+	document.getElementById(`sessionSourceInput`).readOnly = isSessionSourcePinned
+
+	pinButton.setAttribute(`aria-pressed`, `${isSessionSourcePinned}`)
+	pinButton.title = isSessionSourcePinned ? `Unpin session source` : `Pin session source across profiles`
+	pinButton.setAttribute(`aria-label`, pinButton.title)
+	pinButton.disabled = !isSessionSourcePinned && sessionSourceText == ``
 }
 
 // A different person on screen means a different source, so the session source is emptied when the person changes, showing the same person again after an edit keeps it, going to the directory counts as leaving the person
@@ -6339,6 +6370,7 @@ viewPerson = (...viewArguments) => {
 }
 
 restoreEditMode()
+updateSessionSourcePin()
 
 // The theme of the page, the saved choice when there is one and the choice of the system otherwise, the page is put in its theme by a small script in the head of index.html before it is drawn, and this part keeps it up to date, the theme is the attribute data-theme of the root element, which the stylesheet reads, and the saved choice is only written when the toggle is used, so a page that was never toggled follows the system
 let themeStorageKey = `relationIndexTheme`
