@@ -484,20 +484,23 @@ function renderPlaceSuggestions() {
 
 	let typedTerms = typedKey.split(` `)
 	let familyPlaceKeys = getFamilyPlaceKeys(activeHistory.at(-1))
-	let suggestions = [...getPlaceIndex().values()]
-		.filter((place) => place.key != typedKey && typedTerms.every((term) => place.key.includes(term)))
-		.map((place) => ({
-			name : place.name,
-			personCount : place.personIds.size,
-			isFamily : familyPlaceKeys.has(place.key)
+
+	// A place is a family place when a relative has it or has a place below it, so Bornholm, Denmark is one when a relative was born at Klemensker Church, Bornholm, Denmark, the places that are only a parent path, which nobody has exactly, are offered as well
+	let isFamilyNode = (node) => [...familyPlaceKeys].some((familyKey) => familyKey == node.key || familyKey.endsWith(`, ${node.key}`))
+	let suggestions = [...buildPlaceTree().values()]
+		.filter((node) => node.key != typedKey && typedTerms.every((term) => node.key.includes(term)))
+		.map((node) => ({
+			name : node.name,
+			personCount : node.totalPersonIds.size,
+			isFamily : isFamilyNode(node)
 		}))
-		.sort((firstPlace, secondPlace) => Number(secondPlace.isFamily) - Number(firstPlace.isFamily) || firstPlace.name.localeCompare(secondPlace.name))
-		.slice(0, 6)
+		.sort((firstPlace, secondPlace) => Number(secondPlace.isFamily) - Number(firstPlace.isFamily) || secondPlace.personCount - firstPlace.personCount || firstPlace.name.localeCompare(secondPlace.name))
+		.slice(0, 8)
 	let highlightTerms = splitSearchTerms(typedText)
 
 	placeSuggestionNames = suggestions.map((suggestion) => suggestion.name)
 	suggestionsElement.innerHTML = suggestions
-		.map((suggestion, index) => `<div class="entry person" data-place onclick="choosePlaceSuggestion(${index})"><span class="text">${buildHighlightHtml(suggestion.name, highlightTerms)}</span><span class="meta">${[suggestion.isFamily ? `Family` : ``, suggestion.personCount == 0 ? `` : describeCount(suggestion.personCount, `person`, `people`)].filter((metaPart) => metaPart != ``).join(` \u00b7 `)}</span></div>`)
+		.map((suggestion, index) => `<div class="entry person" data-place style="column-gap: .6em" onclick="choosePlaceSuggestion(${index})"><span class="text">${buildHighlightHtml(suggestion.name, highlightTerms)}</span><span class="meta" style="margin-inline-start: .6em">${[suggestion.isFamily ? `Family` : ``, suggestion.personCount == 0 ? `` : describeCount(suggestion.personCount, `person`, `people`)].filter((metaPart) => metaPart != ``).join(` \u00b7 `)}</span></div>`)
 		.join(``)
 }
 
@@ -607,6 +610,8 @@ function buildPlaceTree() {
 				parentKey : null,
 				childKeys : new Set(),
 				personIds : new Set(),
+				totalPersonIds : new Set(),
+				subPlaceCount : 0,
 				isImplicit : true
 			})
 		}
@@ -631,6 +636,25 @@ function buildPlaceTree() {
 			parentNode.childKeys.add(currentNode.key)
 			currentNode = parentNode
 		}
+	}
+
+	// The people of a place and of every place below it, each person once, totalPersonIds, and how many places below it that someone has, subPlaceCount, the personIds of a place are only the people who have exactly that place, the places are visited from the longest name to the shortest so everything below a place is added to it before the place is added to the one above it
+	for(let node of [...tree.values()].sort((firstNode, secondNode) => secondNode.segments.length - firstNode.segments.length)){
+		for(let personId of node.personIds){
+			node.totalPersonIds.add(personId)
+		}
+
+		if(node.parentKey === null){
+			continue
+		}
+
+		let parentNode = tree.get(node.parentKey)
+
+		for(let personId of node.totalPersonIds){
+			parentNode.totalPersonIds.add(personId)
+		}
+
+		parentNode.subPlaceCount += node.subPlaceCount + (node.isImplicit ? 0 : 1)
 	}
 
 	return tree
@@ -712,7 +736,7 @@ function buildPlaceSubPlacesHtml(tree, eventMap, rootNode) {
 			personCount += connections.length
 
 			headingIndexes.push(parts.length)
-			parts.push(`<div class="subHeading" data-depth="${depth}" data-place-name="${escapeHtml(childNode.name)}" style="--depth: ${depth - 1}" onclick="togglePlaceSubtree(this)"><span class="caret"></span><span class="label">${escapeHtml(label)}</span><span class="count">${describeCount(connections.length, `person`, `people`)}</span><span class="open" onclick="openPlaceSubPlace(event, this)">open \u203a</span></div>`)
+			parts.push(`<div class="subHeading" data-depth="${depth}" data-place-name="${escapeHtml(childNode.name)}" style="--depth: ${depth - 1}" onclick="togglePlaceSubtree(this)"><span class="caret"></span><span class="label">${escapeHtml(label)}</span><span class="count">${describeCount(childNode.totalPersonIds.size, `person`, `people`)}</span><span class="open" onclick="openPlaceSubPlace(event, this)">open \u203a</span></div>`)
 
 			for(let connection of connections){
 				parts.push(buildPlaceConnectionHtml(connection).replace(`<div class="row"`, () => `<div class="row" data-depth="${depth + 1}" style="--depth: ${depth}"`))
@@ -789,13 +813,13 @@ function openPlaceConnectionsDialog(placeName) {
 		html : ``,
 		personCount : 0
 	}
-	let directHtml = connections.length > 0 ? connections.map(buildPlaceConnectionHtml).join(``) : `<div class="none">${subPlaces.personCount > 0 ? `Nobody is directly connected to this place.` : `Nobody is connected to this place.`}</div>`
+	let directHtml = connections.length > 0 ? connections.map(buildPlaceConnectionHtml).join(``) : `<div class="none">Nobody is connected to this place.</div>`
 
 	placeConnectionsState.name = shownName
 
 	document.getElementById(`placeConnectionsTitle`).textContent = shownName
 	document.getElementById(`placeBreadcrumb`).innerHTML = buildPlaceBreadcrumbHtml(shownName, tree)
-	document.getElementById(`placePeople`).innerHTML = subPlaces.personCount > 0 ? `<div class="sectionHeading">Here</div>${directHtml}<div class="sectionHeading">Sub-places</div>${subPlaces.html}` : directHtml
+	document.getElementById(`placePeople`).innerHTML = subPlaces.personCount > 0 ? `${connections.length > 0 ? `<div class="sectionHeading">Direct / General</div>${directHtml}` : ``}<div class="sectionHeading">Sub-locations</div>${subPlaces.html}` : directHtml
 
 	refreshPlaceSubtreeVisibility()
 	closePlaceRename()
@@ -1060,6 +1084,153 @@ function arePlaceNamesSimilar(firstName, secondName) {
 	return shorterWords.every((word, index) => arePlaceWordsCompatible(word, longerWords[index]))
 }
 
+// The number of single letter changes that turn one text into the other, it stops early and answers limit + 1 when the texts differ by more than the limit
+function getEditDistance(firstText, secondText, limit) {
+	if(Math.abs(firstText.length - secondText.length) > limit){
+		return limit + 1
+	}
+
+	let previousRow = Array.from({ length : secondText.length + 1 }, (unused, index) => index)
+
+	for(let firstIndex = 1; firstIndex <= firstText.length; firstIndex++){
+		let currentRow = [firstIndex]
+
+		for(let secondIndex = 1; secondIndex <= secondText.length; secondIndex++){
+			currentRow.push(Math.min(
+				previousRow[secondIndex] + 1,
+				currentRow[secondIndex - 1] + 1,
+				previousRow[secondIndex - 1] + (firstText[firstIndex - 1] == secondText[secondIndex - 1] ? 0 : 1)
+			))
+		}
+
+		previousRow = currentRow
+	}
+
+	return previousRow[secondText.length]
+}
+
+// Two parts of a name, one part between commas, that are probably meant to be one place, the same words, a spelling that is one or two letters off (Denmark and Danmark), words that are abbreviations of each other, and for parts of the same broader place also two names that start with the same word (Klemensker Kirke and Klemensker Church), which can also be two different places, so they are only ever suggested
+function arePlaceSegmentsSimilar(firstSegment, secondSegment, areSiblings) {
+	let firstWords = getPlaceWords(firstSegment)
+	let secondWords = getPlaceWords(secondSegment)
+	let firstText = firstWords.join(` `)
+	let secondText = secondWords.join(` `)
+	let shorterLength = Math.min(firstText.length, secondText.length)
+
+	if(firstText == secondText){
+		return true
+	}
+
+	if(shorterLength >= 5 && getEditDistance(firstText, secondText, shorterLength >= 9 ? 2 : 1) <= (shorterLength >= 9 ? 2 : 1)){
+		return true
+	}
+
+	if(firstWords.length == secondWords.length && firstWords.every((word, index) => arePlaceWordsCompatible(word, secondWords[index]))){
+		return true
+	}
+
+	return areSiblings && firstWords.length > 1 && secondWords.length > 1 && firstWords[0].length >= 4 && firstWords[0] == secondWords[0]
+}
+
+// Adds to the map of similar places what the hierarchy shows, the pairs of places in the tree that are written differently on the same level or on the same path from the top (Bornholm, Denmark and Bornholm, Danmark, or Klemensker Kirke, Bornholm, Denmark and Klemensker Church, Bornholm, Denmark), and the places that stand alone but are also the first part of a fuller name elsewhere (Bornholm and Bornholm, Denmark), a broader place that nobody has exactly is told to the places that someone has directly below it, so the audit can show it where a person can change it
+function addHierarchySimilarPlaces(similarPlaces) {
+	let tree = buildPlaceTree()
+	let pairs = []
+	let getChildNodes = (node) => [...node.childKeys].map((childKey) => tree.get(childKey))
+	let getLeadLetter = (node) => normalizeNameText(node.segments[0])[0]
+
+	// Two lists of places are compared, then the places below every pair that looked alike are compared, so only places on matching paths are ever compared with each other
+	let compareGroups = (firstNodes, secondNodes) => {
+		let isSameGroup = firstNodes === secondNodes
+
+		for(let [firstIndex, firstNode] of firstNodes.entries()){
+			for(let secondNode of isSameGroup ? firstNodes.slice(firstIndex + 1) : secondNodes){
+				if(firstNode.key == secondNode.key || getLeadLetter(firstNode) != getLeadLetter(secondNode) || !arePlaceSegmentsSimilar(firstNode.segments[0], secondNode.segments[0], isSameGroup)){
+					continue
+				}
+
+				pairs.push([firstNode, secondNode])
+
+				compareGroups(getChildNodes(firstNode), getChildNodes(secondNode))
+			}
+		}
+	}
+	let rootNodes = [...tree.values()].filter((node) => node.parentKey === null)
+
+	compareGroups(rootNodes, rootNodes)
+
+	for(let node of tree.values()){
+		if(node.childKeys.size > 1){
+			let childNodes = getChildNodes(node)
+
+			compareGroups(childNodes, childNodes)
+		}
+	}
+
+	let getAnchorNodes = (node) => {
+		let anchorNodes = []
+		let pendingNodes = [node]
+
+		while(pendingNodes.length > 0 && anchorNodes.length < 3){
+			let currentNode = pendingNodes.shift()
+
+			if(!currentNode.isImplicit){
+				anchorNodes.push(currentNode)
+
+				continue
+			}
+
+			pendingNodes.push(...getChildNodes(currentNode))
+		}
+
+		return anchorNodes.slice(0, 3)
+	}
+	let addSimilarEntry = (anchorNode, otherNode) => {
+		if(!similarPlaces.has(anchorNode.key)){
+			similarPlaces.set(anchorNode.key, [])
+		}
+
+		let entries = similarPlaces.get(anchorNode.key)
+
+		if(!entries.some((entry) => getPlaceKey(entry.name) == otherNode.key)){
+			entries.push({
+				name : otherNode.name,
+				personCount : otherNode.totalPersonIds.size
+			})
+		}
+	}
+
+	for(let [firstNode, secondNode] of pairs){
+		for(let anchorNode of getAnchorNodes(firstNode)){
+			addSimilarEntry(anchorNode, secondNode)
+		}
+
+		for(let anchorNode of getAnchorNodes(secondNode)){
+			addSimilarEntry(anchorNode, firstNode)
+		}
+	}
+
+	let fullerNodesByLeadKey = new Map()
+
+	for(let node of tree.values()){
+		if(node.segments.length > 1){
+			let leadKey = getPlaceKey(node.segments[0])
+
+			fullerNodesByLeadKey.set(leadKey, [...(fullerNodesByLeadKey.get(leadKey) ?? []), node])
+		}
+	}
+
+	for(let node of tree.values()){
+		if(node.isImplicit || node.segments.length != 1){
+			continue
+		}
+
+		for(let fullerNode of fullerNodesByLeadKey.get(node.key) ?? []){
+			addSimilarEntry(node, fullerNode)
+		}
+	}
+}
+
 // For every place that has a similar one, the other places that it is similar to, the answer is a map from the normalised name of a place to a list of { name, personCount }, a place that nothing is similar to is not in it, the same place written with another case is one place, so it is never similar to itself
 function getSimilarPlaces() {
 	let places = [...getPlaceIndex().values()]
@@ -1084,6 +1255,8 @@ function getSimilarPlaces() {
 		}
 	}
 
+	addHierarchySimilarPlaces(similarPlaces)
+
 	return similarPlaces
 }
 
@@ -1095,19 +1268,31 @@ function findPlaceMatches(terms) {
 		return []
 	}
 
-	return [...getPlaceIndex().values()]
-		.filter((place) => normalizedTerms.every((term) => place.key.includes(term)))
-		.map((place) => ({
-			name : place.name,
-			key : place.key,
-			personCount : place.personIds.size
+	// Any part of the hierarchy can match, and a place whose broader place matches as well is left out, the broader place stands for it, so Bornholm finds Bornholm, Denmark once and not every place below it, two broader places with the same name under different parents, Bornholm, Denmark and Bornholm, Danmark, are two results
+	let tree = buildPlaceTree()
+	let isMatch = (node) => normalizedTerms.every((term) => node.key.includes(term))
+
+	return [...tree.values()]
+		.filter((node) => isMatch(node) && !(node.parentKey !== null && isMatch(tree.get(node.parentKey))))
+		.map((node) => ({
+			name : node.name,
+			key : node.key,
+			personCount : node.totalPersonIds.size,
+			directPersonCount : node.personIds.size,
+			subPlaceCount : node.subPlaceCount
 		}))
 		.sort((firstMatch, secondMatch) => firstMatch.name.localeCompare(secondMatch.name))
 }
 
-// One place in the search results, the same shape as a person, with a fine text that says it is a place and how many people are connected to it
+// One place in the search results, the same shape as a person, with a fine text that says it is a place, how many places are below it and how many people are connected to it, every part is separated by a spaced middle dot, and the row has a gap so the name never touches the fine text
 function buildPlaceSearchResultHtml(match, index, terms) {
-	return `<div class="result" onclick="openPlaceSearchResult(${index})"><div class="text">${buildHighlightHtml(match.name, terms)}</div><div class="kind">Place \u00b7 ${describeCount(match.personCount, `person`, `people`)}</div></div>`
+	let detailParts = [
+		`Place`,
+		match.subPlaceCount > 0 ? describeCount(match.subPlaceCount, `sub-location`, `sub-locations`) : ``,
+		describeCount(match.personCount, `person`, `people`)
+	]
+
+	return `<div class="result" style="column-gap: .6em" onclick="openPlaceSearchResult(${index})"><div class="text">${buildHighlightHtml(match.name, terms)}</div><div class="kind">${detailParts.filter((detailPart) => detailPart != ``).join(` \u00b7 `)}</div></div>`
 }
 
 // The search box is cleared first, which draws the results again, so the place is read before that

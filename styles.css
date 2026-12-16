@@ -4076,7 +4076,7 @@ body:not(.editMode){
 }
 
 /* The modals that have sources are two islands in front of the blur, the data on the left and the sources on the right, the box for a new source stays at the top of its island and only the rows under it scroll */
-body dialog:is(#nameDialog, #dateDialog, #genderDialog, #relationsDialog, #lifeEventDialog, #photoDialog){
+body dialog:is(#nameDialog, #dateDialog, #genderDialog, #relationsDialog, #lifeEventDialog, #photoDialog, #auditDialog){
 	background: none;
 	backdrop-filter: none;
 	box-shadow: none;
@@ -4244,8 +4244,22 @@ body dialog:is(#nameDialog, #dateDialog, #genderDialog, #relationsDialog, #lifeE
 		opacity: 1;
 	}
 }
+/* The audit is two islands like the modals with sources, the audit on the left and the uncited claims on the right, each island has one fixed height that fits the screen with a margin above and below, its title, filters and buttons stay in view and the list takes the rest and scrolls, so the Close button is always on screen */
+body dialog#auditDialog form>.dataIsland{
+	height: min(44em, 80dvh);
+	max-height: 80dvh;
+	overflow: hidden;
+	>:is(.auditList, .uncitedList){
+		flex: 1;
+		max-height: none;
+		min-height: 0;
+	}
+	>:is(.title, .choices, .buttons, .uncitedHeader, .uncitedFilter){
+		flex: none;
+	}
+}
 @media (max-width: 54em){
-	body dialog:is(#nameDialog, #dateDialog, #genderDialog, #relationsDialog, #lifeEventDialog){
+	body dialog:is(#nameDialog, #dateDialog, #genderDialog, #relationsDialog, #lifeEventDialog, #auditDialog){
 		max-height: calc(100dvh - 2em);
 		overflow-y: auto;
 		form{
@@ -4261,6 +4275,16 @@ body dialog:is(#nameDialog, #dateDialog, #genderDialog, #relationsDialog, #lifeE
 			>.sourceIsland{
 				max-height: 22em;
 			}
+		}
+	}
+}
+@media (max-width: 54em){
+	body dialog#auditDialog{
+		overflow: hidden;
+		form>.dataIsland{
+			height: calc((100dvh - 4em) / 2);
+			max-height: none;
+			overflow: hidden;
 		}
 	}
 }
