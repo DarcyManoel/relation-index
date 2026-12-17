@@ -34,6 +34,7 @@
 				<div id="directoryButton" onclick="openDirectory()"><div class="pill"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7h11M9 12h11M9 17h11"/><path d="M4 7h.01M4 12h.01M4 17h.01"/></svg></span><span class="label">Directory</span></div></div>
 				<div id="mapButton" onclick="openMapDialog()"><div class="pill"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6-5.3-6-10a6 6 0 0 1 12 0c0 4.7-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></svg></span><span class="label">Map</span></div></div>
 				<div id="treeButton" onclick="openTreeDialog()"><div class="pill"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2.2"/><circle cx="5.5" cy="19" r="2.2"/><circle cx="18.5" cy="19" r="2.2"/><path d="M12 7.2V12M12 12H5.5V16.8M12 12h7v4.8"/></svg></span><span class="label">Tree</span></div></div>
+				<div id="researchButton" onclick="toggleResearchStrip()" title="Research Queue"><div class="pill"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h12v17l-6-4-6 4z"/></svg></span><span class="label">Research Queue</span></div><span class="badge" id="researchBadge" hidden>0</span></div>
 			</div>
 			<!-- center align -->
 			<div>
@@ -49,6 +50,12 @@
 						<button type="button" id="sessionSourcePin" title="Pin session source across profiles" aria-label="Pin session source across profiles" aria-pressed="false" onclick="toggleSessionSourcePin()" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16.5V22"/><path d="M9 3h6l-1 6.5 3 3.5v3.5H7V13l3-3.5z"/></svg></button>
 					</div>
 				</div>
+				<!-- the capture strip of the Research Queue opens under the toolbar, it is a form and not a div, so the rules of the toolbar for its buttons do not apply to it, and it is in the middle group, so the right group stays the last one of the toolbar -->
+				<form id="researchStrip" onsubmit="event.preventDefault()" onclick="event.stopPropagation()" hidden>
+					<button type="button" id="researchQuickOpen" title="Open the latest unvisited link" aria-label="Open the latest unvisited link" onclick="quickOpenResearchLink()" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button>
+					<input id="researchStripInput" type="text" placeholder="Paste a link or type a reminder, then press Enter" autocomplete="off" aria-label="Add to the research queue" onkeydown="handleResearchStripKey(event)">
+					<button type="button" id="researchOpenQueue" title="Open the full research queue" aria-label="Open the full research queue" onclick="openResearchDialog()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7h11M9 12h11M9 17h11"/><path d="M4 7h.01M4 12h.01M4 17h.01"/></svg></button>
+				</form>
 			</div>
 			<!-- right align -->
 			<div>
@@ -361,6 +368,21 @@
 			</form>
 			</div>
 			<button type="button" class="photoArrow" id="photoNext" onclick="showPhotoAtOffset(1)" aria-label="Next photo">&rarr;</button>
+		</dialog>
+		<dialog id="researchDialog">
+			<form onsubmit="addResearchFromDialog(event)" novalidate>
+				<div class="title">Research Queue</div>
+				<div class="researchAdd">
+					<input id="researchDialogInput" type="text" placeholder="Add a link or a reminder" autocomplete="off" aria-label="Add to the research queue">
+					<button type="submit">Add</button>
+				</div>
+				<div class="researchList" id="researchList"></div>
+				<div class="buttons">
+					<button type="button" onclick="clearVisitedResearch()">Clear Visited</button>
+					<button type="button" class="delete" onclick="clearAllResearch()">Clear All</button>
+					<button type="button" onclick="closeResearchDialog()">Close</button>
+				</div>
+			</form>
 		</dialog>
 		<dialog id="mergeDialog" oncancel="event.preventDefault(); cancelMerge()">
 			<form onsubmit="event.preventDefault()">
