@@ -85,7 +85,7 @@ let loadSiteScripts = async () => {
 		return
 	}
 
-	let sources = [`scripts.js`, `timeline.js`, `https://unpkg.com/leaflet@1.9.4/dist/leaflet.js`, `places.js`, `relations.js`]
+	let sources = [`scripts.js`, `timeline.js`, `https://unpkg.com/leaflet@1.9.4/dist/leaflet.js`, `places.js`, `relations.js`, `namepaste.js`]
 
 	for(let source of sources){
 		await new Promise((resolve) => {
